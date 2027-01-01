@@ -8,7 +8,7 @@ type Endpoint = { address: string; port: number };
 export type Application = { pid: number; executable: string; startTime?: string; listeners: Endpoint[] };
 type Payload = Parameters<ClaudeRuntimePort["apply"]>[0];
 type StartupPayload = Parameters<ClaudeRuntimePort["configureStartup"]>[0];
-export type Target = "claude" | "dsh" | "dsh-next" | "antigravity";
+export type Target = "claude" | "dsh" | "dsh-next" | "antigravity" | "workbuddy" | "workbuddy-ai";
 type MediaDelivery = "file" | "base64";
 type StartupSource = string | { source: string; mediaFilePath: string } | null;
 type RendererModule = {
@@ -33,6 +33,14 @@ const targets = {
     notRunning: "Apply a skin to start DSH Next with its main process debugger.",
     debuggerRequired: "Apply a skin to restart DSH Next with its main process debugger.",
     pageRequired: "Open the main DSH Next application page (dsh-app://app/)." },
+  workbuddy: { label: "WorkBuddy", prefix: "WORKBUDDY", mediaDelivery: "file" as const,
+    notRunning: "Apply a skin to start WorkBuddy.",
+    debuggerRequired: "Apply a skin to restart WorkBuddy with its main process debugger.",
+    pageRequired: "Open the main WorkBuddy application window." },
+  "workbuddy-ai": { label: "WorkBuddy AI", prefix: "WORKBUDDY_AI", mediaDelivery: "file" as const,
+    notRunning: "Apply a skin to start WorkBuddy AI.",
+    debuggerRequired: "Apply a skin to restart WorkBuddy AI with its main process debugger.",
+    pageRequired: "Open the main WorkBuddy AI application window." },
   antigravity: { label: "AntiGravity", prefix: "ANTIGRAVITY", mediaDelivery: "file" as const,
     notRunning: "Apply a skin to start AntiGravity.",
     debuggerRequired: "Apply a skin to restart AntiGravity with its main process debugger.",

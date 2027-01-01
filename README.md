@@ -42,7 +42,9 @@ Dream Skin 拥有现代化的可视化控制台，内置多套界面风格，支
 
 ## 下载与安装
 
-**最新发布版本：`v3.5.1`** · [前往 GitHub Releases 下载](https://github.com/xxloocee/Dream-Skin/releases)
+**上游发布版本 `v3.5.1`** · [前往 GitHub Releases 下载](https://github.com/xxloocee/Dream-Skin/releases)
+
+本仓库的开发版新增了 [WorkBuddy 国内版和国际版支持](#平台与客户端支持)。上游 v3.5.1 的安装包尚未包含这项功能，试用时请[从本仓库源码构建](#从源码构建)。
 
 | 平台 | 版本类型 | 系统要求 | 安装包文件 |
 | --- | --- | --- | --- |
@@ -90,6 +92,13 @@ Dream Skin 拥有现代化的可视化控制台，内置多套界面风格，支
 | **Claude Desktop**<br>(Code 页面) | ✅ | ✅ | 需在 Claude 中开启 `Developer → Enable Main Process Debugger` |
 | **DSH rc / Next** | ✅ | 已接入，待实测 | 自动识别版本与连接，应用时按需接管调试通道 |
 | **AntiGravity** | ✅ | 已接入，待实测 | 应用时自动连接，必要时重启以开启调试通道 |
+| **WorkBuddy 国内版** | 开发版 | 已接入，待实测 | 选择无 AI 角标的图标，打开主窗口后使用窗口贴肤 |
+| **WorkBuddy 国际版** | 开发版 | 已接入，待实测 | 选择带 AI 角标的图标，按提示应用页内换肤 |
+
+> [!IMPORTANT]
+> **受客户端限制，Windows 上的 WorkBuddy 国内版换肤效果不如国际版和其他支持页内换肤的客户端。** 国内版 5.14.2 未开放 Dream Skin 所需的页内换肤接口，只能将图片或视频叠在窗口上方。文字可能叠色，画面可能发灰，拖动窗口时背景也可能短暂滞后。
+
+两个版本分别保存主题、参数和启动动画。Windows 上应用成功后可以关闭 Dream Skin 管理器，完全退出 WorkBuddy 后需重新应用。详见 [WorkBuddy 设置与故障排查](windows/README.md#workbuddy-换肤)。
 
 > 平台详细说明参见：[Windows 运行时与故障排查](windows/README.md) · [macOS 使用说明](macos/GUI使用说明.md)
 
@@ -120,8 +129,8 @@ Dream Skin 拥有现代化的可视化控制台，内置多套界面风格，支
 
 ```bash
 # 1. 克隆仓库并安装依赖
-git clone https://github.com/xxloocee/CodexDreamSkinManager.git
-cd CodexDreamSkinManager
+git clone https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager.git
+cd Codex-Dream-Skin-Manager
 npm ci
 
 # 2. 构建管理器

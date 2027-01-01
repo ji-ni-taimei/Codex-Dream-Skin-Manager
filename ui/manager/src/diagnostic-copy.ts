@@ -30,6 +30,7 @@ const messages: Readonly<Record<string, string>> = {
   "Open the main DSH application page (dsh-app://app/).": "请打开 DSH rc 主应用页面（dsh-app://app/）。",
   "Apply a skin to start AntiGravity.": "应用皮肤时会自动启动 AntiGravity。",
   "Open the main AntiGravity application window.": "请打开 AntiGravity 主应用窗口。",
+  "The overlay tints text. It stays on after you close the manager. Right-click the tray icon to remove it.": "窗口贴肤会给文字叠色。关闭管理器后仍生效，右键托盘图标可移除。",
   "An application background snapshot is being written.": "正在保存应用背景，请等待当前操作结束。",
   "Start the registered Claude Desktop application and open its Code page.": "请启动 Claude Desktop 并打开 Code 页面。",
   "In Claude, enable Developer → Enable Main Process Debugger manually, then retry.": "请在 Claude Desktop 的 Developer 菜单开启 Enable Main Process Debugger，然后刷新。",
@@ -462,9 +463,9 @@ const invalidSubjects: Readonly<Record<string, string>> = {
 };
 
 const packageRules: readonly [RegExp, (...parts: string[]) => string][] = [
-  [/^(DSH(?: rc| Next)?|AntiGravity) normal shutdown could not start \(Windows error (\d+)\)\.$/, (application, code) => `无法开始正常退出 ${application === "DSH" ? "DSH rc" : application}（Windows 错误 ${code}）。`],
-  [/^(DSH(?: rc| Next)?|AntiGravity) normal shutdown registration failed \(Windows error (\d+)\)\.$/, (application, code) => `${application === "DSH" ? "DSH rc" : application} 正常退出注册失败（Windows 错误 ${code}）。`],
-  [/^(DSH(?: rc| Next)?|AntiGravity) did not accept normal shutdown \(Windows error (\d+)\); no restart was attempted\.$/, (application, code) => `${application === "DSH" ? "DSH rc" : application} 未接受正常退出请求（Windows 错误 ${code}），未尝试重启。`],
+  [/^(DSH(?: rc| Next)?|AntiGravity|WorkBuddy(?: AI)?) normal shutdown could not start \(Windows error (\d+)\)\.$/, (application, code) => `无法开始正常退出 ${diagnosticName(application)}（Windows 错误 ${code}）。`],
+  [/^(DSH(?: rc| Next)?|AntiGravity|WorkBuddy(?: AI)?) normal shutdown registration failed \(Windows error (\d+)\)\.$/, (application, code) => `${diagnosticName(application)} 正常退出注册失败（Windows 错误 ${code}）。`],
+  [/^(DSH(?: rc| Next)?|AntiGravity|WorkBuddy(?: AI)?) did not accept normal shutdown \(Windows error (\d+)\); no restart was attempted\.$/, (application, code) => `${diagnosticName(application)} 未接受正常退出请求（Windows 错误 ${code}），未尝试重启。`],
   [/^Desktop video codec is not supported: (.+)\.$/, codec => `不支持桌面视频编码：${codec}。`],
   [/^Desktop video decode\/playback failed \((.+)\): (.+)$/, (codec, reason) => `桌面视频解码或播放失败（${codec}）：${reason}`],
   [/^(\d+) journal entries could not be read safely\.$/, count => `${count} 条操作记录无法安全读取。`],
@@ -511,6 +512,11 @@ const packageRules: readonly [RegExp, (...parts: string[]) => string][] = [
 
 // Exact shared diagnostics keep application names separate from user content.
 const appearanceMessages: Readonly<Record<string, string>> = {
+  "Apply a skin to start {application}.": "应用皮肤时会自动启动 {application}。",
+  "Open the main {application} application window.": "请打开 {application} 主应用窗口。",
+  "Save your work, quit {application} from the system tray, then apply the skin again.": "请先保存工作，从 {application} 的“关于”菜单或系统托盘选择“退出”。仅关闭窗口会留在后台。",
+  "The {application} window skin could not be verified. Open its main window and try again.": "未能确认 {application} 的贴肤效果，请打开主窗口后重试。",
+  "No registered {application} installation was found.": "未找到 {application} 的安装，请核对所选版本是否已安装并完成更新。",
   "The {application} active snapshot is invalid.": "{application} 当前背景记录无效。",
   "The {application} renderer does not match the selected background snapshot.": "{application} 的当前外观与选中背景不一致。",
   "{application} status is unavailable.": "{application} 状态暂不可用。",
@@ -593,21 +599,25 @@ const fileActions: Readonly<Record<string, string>> = {
 const diagnosticApplications = [
   ["DSH", "DSH rc"], ["DSH rc", "DSH rc"], ["DSH Next", "DSH Next"],
   ["Claude", "Claude Desktop"], ["Claude Desktop", "Claude Desktop"], ["AntiGravity", "AntiGravity"],
+  ["WorkBuddy", "WorkBuddy 国内版", "WorkBuddy China"], ["WorkBuddy AI", "WorkBuddy 国际版", "WorkBuddy International"],
 ] as const;
+function diagnosticName(application: string) {
+  return diagnosticApplications.find(([name]) => name === application)?.[1] ?? application;
+}
 const applicationDiagnostics = new Map<string, { english: string; chinese: string }>();
 for (const [template, translated] of Object.entries(appearanceMessages)) {
-  for (const [backendName, displayName] of diagnosticApplications) {
+  for (const [backendName, displayName, englishName] of diagnosticApplications) {
     applicationDiagnostics.set(template.replaceAll("{application}", backendName), {
-      english: template.replaceAll("{application}", backendName === "DSH" ? "DSH rc" : backendName),
+      english: template.replaceAll("{application}", englishName ?? (backendName === "DSH" ? "DSH rc" : backendName)),
       chinese: translated.replaceAll("{application}", displayName),
     });
   }
 }
 for (const [message, translated] of Object.entries(messages)) {
   if (!message.includes("DSH")) continue;
-  for (const [backendName, displayName] of diagnosticApplications.filter(([name]) => name.startsWith("DSH") || name === "AntiGravity")) {
+  for (const [backendName, displayName, englishName] of diagnosticApplications.filter(([name]) => name.startsWith("DSH") || name === "AntiGravity" || name.startsWith("WorkBuddy"))) {
     applicationDiagnostics.set(message.replaceAll("DSH", backendName), {
-      english: message.replaceAll("DSH", displayName),
+      english: message.replaceAll("DSH", englishName ?? displayName),
       chinese: translated.replaceAll("DSH rc", displayName),
     });
   }

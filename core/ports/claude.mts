@@ -20,7 +20,7 @@ export interface ClaudeRuntimePort {
   inspect(): Promise<ClaudeRuntimeObservation>;
   // Returns true when this preparation launched or restarted the target.
   prepareApply?(): Promise<boolean>;
-  apply(payload: { revision: string; mimeType: string; mediaKind: ClaudeMediaMetadata["mediaKind"]; parameters: ClaudeParameters } & ClaudeMediaSource, options?: { playStartup?: boolean }): Promise<ClaudeRuntimeObservation>;
+  apply(payload: { revision: string; mimeType: string; mediaKind: ClaudeMediaMetadata["mediaKind"]; parameters: ClaudeParameters } & ClaudeMediaSource, options?: { playStartup?: boolean; refreshOnly?: true }): Promise<ClaudeRuntimeObservation>;
   configureStartup(payload: ClaudeStartupPayload): Promise<void | { controllerMigrated?: boolean }>;
   remove(): Promise<ClaudeRuntimeObservation>;
   close(): Promise<void>;

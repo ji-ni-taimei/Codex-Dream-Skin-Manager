@@ -42,8 +42,9 @@ export class AppearanceService<T extends AppearanceTarget> {
     private readonly defaultTheme?: () => Promise<LocalTheme | null>, private readonly inspectMedia?: AppearanceMediaInspector) {
     this.directory = path.join(root, target === "claude" ? "claude-desktop" : target);
   }
-  private get label(): string { return this.target === "claude" ? "Claude Desktop" : this.target === "dsh" ? "DSH rc" : this.target === "dsh-next" ? "DSH Next" : "AntiGravity"; }
-  private get diagnosticPrefix(): string { return this.target === "claude" ? "CLAUDE" : this.target === "dsh" ? "DSH" : this.target === "dsh-next" ? "DSH_NEXT" : "ANTIGRAVITY"; }
+  private get label(): string { return this.target === "claude" ? "Claude Desktop" : this.target === "dsh" ? "DSH rc" : this.target === "dsh-next" ? "DSH Next" : this.target === "workbuddy" ? "WorkBuddy" : this.target === "workbuddy-ai" ? "WorkBuddy AI" : "AntiGravity"; }
+  private get diagnosticPrefix(): string { return this.target === "claude" ? "CLAUDE" : this.target === "dsh" ? "DSH" : this.target === "dsh-next" ? "DSH_NEXT" : this.target === "workbuddy" ? "WORKBUDDY" : this.target === "workbuddy-ai" ? "WORKBUDDY_AI" : "ANTIGRAVITY"; }
+  private get workBuddy(): boolean { return this.target === "workbuddy" || this.target === "workbuddy-ai"; }
   get busy(): boolean { return this.locked; }
   get capturing(): boolean { return this.capturingSource; }
   private async capture<R>(action: () => Promise<R>): Promise<R> {
@@ -131,14 +132,24 @@ export class AppearanceService<T extends AppearanceTarget> {
         if (active && canonicalJson(active.theme) === canonicalJson(params.theme)) {
           const updated = { ...active, parameters: parameterSubset(mergeParameters(active.parameters, parameters)) };
           updated.revision = digest({ themeRevision: updated.themeRevision, mediaDigest: updated.mediaDigest, parameters: updated.parameters });
-          await this.saveActive(updated);
-          snapshot = this.snapshot(updated);
+          // Keep the previous live revision if the window was hidden between
+          // editing and saving. The per-theme preferences above are independent.
+          const confirmFirst = this.workBuddy && !updated.paused;
+          if (!confirmFirst) await this.saveActive(updated);
+          snapshot = this.snapshot(confirmFirst ? active : updated);
           if (!updated.paused) {
             await this.ensureStartupForBackground();
-            snapshot = this.snapshot(updated);
-            const observed = await this.runtime!.apply(await this.payload(updated));
-            snapshot = this.snapshot(updated, observed);
-            if (observed.connection !== "connected" || snapshot.renderer !== "applied") throw new ContractError(observed.connection === "connected" ? "RENDERER_UNVERIFIED" : "RUNTIME_UNAVAILABLE", `The saved ${this.label} parameters could not be confirmed in its renderer.`);
+            snapshot = this.snapshot(confirmFirst ? active : updated);
+            const observed = await this.runtime!.apply(await this.payload(updated), this.workBuddy ? { refreshOnly: true } : undefined);
+            const applied = this.snapshot(updated, observed);
+            // Saving parameters must not restart an overlay removed from the tray.
+            const inactiveWindow = this.workBuddy && observed.renderer === "removed" && observed.diagnostics.some(item => item.code.endsWith("_WINDOW_SKIN"));
+            if (observed.connection !== "connected" || (applied.renderer !== "applied" && !inactiveWindow)) {
+              snapshot = confirmFirst ? this.snapshot(active, observed) : applied;
+              throw new ContractError(observed.connection === "connected" ? "RENDERER_UNVERIFIED" : "RUNTIME_UNAVAILABLE", `The saved ${this.label} parameters could not be confirmed in its renderer.`);
+            }
+            if (confirmFirst) await this.saveActive(updated);
+            snapshot = applied;
           }
         }
         return { parameters, snapshot, refreshError: null };
@@ -320,9 +331,11 @@ export class AppearanceService<T extends AppearanceTarget> {
           if (active) active = { ...active, paused: true };
         }
         if (method === `${this.target}.resume`) payload = await this.payload(active!);
-        await this.saveActive(active);
+        // WorkBuddy can disappear to the tray even after preparation. Keep
+        // its last working selection until the new revision has been verified.
+        if (!this.workBuddy) await this.saveActive(active);
         receipt.operation.snapshot = this.snapshot(active);
-        invoked = true;
+        invoked = !this.workBuddy;
         let launched = false;
         if (payload) {
           launched = await this.runtime!.prepareApply?.() ?? false;
@@ -331,14 +344,20 @@ export class AppearanceService<T extends AppearanceTarget> {
           receipt.operation.snapshot = this.snapshot(active);
         }
         else this.startupConfigured = undefined;
+        invoked = true;
         const observed = payload ? await this.runtime!.apply(payload, { playStartup: launched }) : await this.runtime!.remove();
         receipt.operation.snapshot = this.snapshot(active, observed);
         const expected = payload ? "applied" : "removed";
         const succeeded = observed.connection === "connected" && receipt.operation.snapshot.renderer === expected;
+        if (this.workBuddy) {
+          if (succeeded) await this.saveActive(active);
+          else receipt.operation.snapshot = this.snapshot(await this.active(), observed);
+        }
         receipt.operation.state = succeeded ? "succeeded" : observed.connection === "connected" ? "indeterminate" : "failed";
         if (!succeeded) receipt.operation.error = { code: observed.connection === "connected" ? "RENDERER_UNVERIFIED" : "RUNTIME_UNAVAILABLE", message: `The requested ${this.label} renderer state could not be confirmed.`, retryable: false };
       } catch (error) {
         const result = failure(null, error);
+        if (this.workBuddy) receipt.operation.snapshot = this.snapshot(await this.active().catch(() => null));
         receipt.operation.state = invoked ? "indeterminate" : "failed";
         receipt.operation.error = result.ok ? null : result.error;
       }

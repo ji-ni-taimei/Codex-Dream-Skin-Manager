@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
-import { dshProcess } from "./dsh-process.mjs";
+import { dshProcess, type DshApplication } from "./dsh-process.mjs";
 import { ContractError } from "../../contracts/manager.mjs";
 import { ElectronAppearanceRuntime, type Application, type Target, type TargetConfig } from "../electron-appearance.mjs";
 
@@ -23,10 +23,10 @@ foreach ($package in @(Get-AppxPackage -Name 'Claude' | Where-Object { $_.Name -
 ConvertTo-Json -InputObject @($rows) -Depth 5 -Compress
 `;
 
-async function inventory(target: TargetConfig, root: string): Promise<Application | null> {
+async function claudeInventory(target: TargetConfig): Promise<Application | null> {
   const systemRoot = process.env.SystemRoot;
   if (!systemRoot || !path.win32.isAbsolute(systemRoot)) throw new ContractError("RUNTIME_UNAVAILABLE", "Windows system directory is unavailable.");
-  const output = target.prefix !== "CLAUDE" ? JSON.stringify((await dshProcess(root, "inventory", undefined, 15000, target.prefix === "ANTIGRAVITY" ? "antigravity" : target.prefix === "DSH_NEXT" ? "dsh-next" : "dsh")).applications) : await new Promise<string>((resolve, reject) => {
+  const output = await new Promise<string>((resolve, reject) => {
     execFile(path.join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
       ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(CLAUDE_INVENTORY, "utf16le").toString("base64")],
       { encoding: "utf8", windowsHide: true, timeout: 15000, maxBuffer: 262144 }, (error, stdout) => {
@@ -47,8 +47,16 @@ async function inventory(target: TargetConfig, root: string): Promise<Applicatio
 }
 
 export class WindowsElectronRuntime extends ElectronAppearanceRuntime {
+  declare protected application: (Application & Pick<DshApplication, "windowReady">) | null;
+  protected installations: string[] = [];
   constructor(root: string, target: Target) { super(root, target, "windows"); }
-  protected inventory() { return inventory(this.config, this.root); }
+  protected async inventory(): Promise<Application | null> {
+    if (this.target === "claude") return claudeInventory(this.config);
+    const { installations, applications } = await dshProcess(this.root, "inventory", undefined, 15000, this.target);
+    this.installations = installations;
+    if (applications.length > 1) throw new ContractError("RUNTIME_UNAVAILABLE", `Expected one registered ${this.config.label} desktop main process.`);
+    return applications[0] ?? null;
+  }
   protected samePath(a: string, b: string) { return path.win32.normalize(a).toLowerCase() === path.win32.normalize(b).toLowerCase(); }
 }
 

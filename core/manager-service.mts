@@ -33,7 +33,7 @@ import type { MaintenancePort } from "./maintenance.mjs";
 import { STARTUP_METHODS } from "../contracts/manager.mjs";
 import { startupAnimationSettings, saveStartupAnimationSettings } from "./startup-animation.mjs";
 import { communityCompatibility, communityOrigin } from "./community-origin.mjs";
-import { CLAUDE_METHODS, DSH_METHODS, DSH_NEXT_METHODS, ANTIGRAVITY_METHODS } from "../contracts/manager.mjs";
+import { CLAUDE_METHODS, DSH_METHODS, DSH_NEXT_METHODS, ANTIGRAVITY_METHODS, WORKBUDDY_METHODS, WORKBUDDY_AI_METHODS } from "../contracts/manager.mjs";
 import { AppearanceService } from "./claude-service.mjs";
 import type { AppearanceMediaInspector, AppearanceRuntimePort } from "./ports/claude.mjs";
 
@@ -52,6 +52,8 @@ export class ManagerService {
   private readonly dsh: AppearanceService<"dsh"> | undefined;
   private readonly dshNext: AppearanceService<"dsh-next"> | undefined;
   private readonly antigravity: AppearanceService<"antigravity"> | undefined;
+  private readonly workbuddy: AppearanceService<"workbuddy"> | undefined;
+  private readonly workbuddyAi: AppearanceService<"workbuddy-ai"> | undefined;
   private libraryAdmissions = 0;
   private readonly events = new SessionEvents(this.sessionId, () => this.snapshot(), () => !!this.operations?.activeIds.length);
   private closing = false;
@@ -69,7 +71,7 @@ export class ManagerService {
     private readonly sources?: SourceSnapshots, private readonly nativeFiles?: NativeFiles,
     private readonly packages?: PackageSources, private readonly packageValidation?: PackageValidation, private readonly runtimePort?: RuntimePort,
     communityHTTP?: CommunityHTTP, updatePort?: UpdatePort, maintenancePort?: MaintenancePort,
-    private readonly claudeRuntime?: AppearanceRuntimePort, appearanceDefaultTheme?: () => Promise<LocalTheme | null>, appearanceMediaInspector?: AppearanceMediaInspector, private readonly dshRuntime?: AppearanceRuntimePort, private readonly dshNextRuntime?: AppearanceRuntimePort, private readonly antigravityRuntime?: AppearanceRuntimePort) {
+    private readonly claudeRuntime?: AppearanceRuntimePort, appearanceDefaultTheme?: () => Promise<LocalTheme | null>, appearanceMediaInspector?: AppearanceMediaInspector, private readonly dshRuntime?: AppearanceRuntimePort, private readonly dshNextRuntime?: AppearanceRuntimePort, private readonly antigravityRuntime?: AppearanceRuntimePort, private readonly workbuddyRuntime?: AppearanceRuntimePort, private readonly workbuddyAiRuntime?: AppearanceRuntimePort) {
     if (stateRoot) this.claude = new AppearanceService("claude", stateRoot, this.sessionId, theme => this.find(theme), claudeRuntime,
       () => this.libraryAdmissions > 0 || !!this.operations?.libraryBusy, appearanceDefaultTheme, appearanceMediaInspector);
     if (stateRoot) this.dsh = new AppearanceService("dsh", stateRoot, this.sessionId, theme => this.find(theme), dshRuntime,
@@ -77,6 +79,10 @@ export class ManagerService {
     if (stateRoot) this.dshNext = new AppearanceService("dsh-next", stateRoot, this.sessionId, theme => this.find(theme), dshNextRuntime,
       () => this.libraryAdmissions > 0 || !!this.operations?.libraryBusy, appearanceDefaultTheme, appearanceMediaInspector);
     if (stateRoot) this.antigravity = new AppearanceService("antigravity", stateRoot, this.sessionId, theme => this.find(theme), antigravityRuntime,
+      () => this.libraryAdmissions > 0 || !!this.operations?.libraryBusy, appearanceDefaultTheme, appearanceMediaInspector);
+    if (stateRoot) this.workbuddy = new AppearanceService("workbuddy", stateRoot, this.sessionId, theme => this.find(theme), workbuddyRuntime,
+      () => this.libraryAdmissions > 0 || !!this.operations?.libraryBusy, appearanceDefaultTheme, appearanceMediaInspector);
+    if (stateRoot) this.workbuddyAi = new AppearanceService("workbuddy-ai", stateRoot, this.sessionId, theme => this.find(theme), workbuddyAiRuntime,
       () => this.libraryAdmissions > 0 || !!this.operations?.libraryBusy, appearanceDefaultTheme, appearanceMediaInspector);
     if (applyPort && stateRoot) this.operations = new Operations(this.sessionId, new OperationStore(stateRoot), applyPort, () => this.snapshot(), async (theme, revision) => {
       if ((await themeDetails(await this.find(theme))).revision !== revision) {
@@ -119,7 +125,7 @@ export class ManagerService {
       writer = operation.method === "themes.delete" || operation.method === "library.recover";
     }
     if (!writer) return this.executeRequest(request);
-    if (this.claude?.capturing || this.dsh?.capturing || this.dshNext?.capturing || this.antigravity?.capturing) throw new ContractError("BUSY", "An application background snapshot is being captured.", true);
+    if (this.claude?.capturing || this.dsh?.capturing || this.dshNext?.capturing || this.antigravity?.capturing || this.workbuddy?.capturing || this.workbuddyAi?.capturing) throw new ContractError("BUSY", "An application background snapshot is being captured.", true);
     // Reserve before asynchronous library preflight; libraryBusy takes over
     // once Operations queues its writer. Awaiting confirmation holds no source.
     this.libraryAdmissions++;
@@ -214,6 +220,48 @@ export class ManagerService {
       case "antigravity.apply": case "antigravity.pause": case "antigravity.resume": case "antigravity.reset": case "antigravity.restore":
         if (!this.antigravity) throw new ContractError("METHOD_UNSUPPORTED", "AntiGravity controls are unavailable.");
         return this.antigravity.command(request.method, request.params);
+      case "workbuddy.status":
+        if (!this.workbuddy) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy status is unavailable.");
+        return this.workbuddy.status();
+      case "workbuddy.parameters.get":
+        if (!this.workbuddy) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy parameters are unavailable.");
+        return this.workbuddy.parameters(request.params.theme);
+      case "workbuddy.parameters.update":
+        if (!this.workbuddy) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy parameters are unavailable.");
+        return this.workbuddy.updateParameters(request.params);
+      case "workbuddy.startup.get":
+        if (!this.workbuddy) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy startup settings are unavailable.");
+        return this.workbuddy.startupSettings();
+      case "workbuddy.startup.update":
+        if (!this.workbuddy) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy startup settings are unavailable.");
+        return this.workbuddy.updateStartup(request.params);
+      case "workbuddy.operations.get":
+        if (!this.workbuddy) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy operations are unavailable.");
+        return this.workbuddy.get(request.params.operationId);
+      case "workbuddy.apply": case "workbuddy.pause": case "workbuddy.resume": case "workbuddy.reset": case "workbuddy.restore":
+        if (!this.workbuddy) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy controls are unavailable.");
+        return this.workbuddy.command(request.method, request.params);
+      case "workbuddy-ai.status":
+        if (!this.workbuddyAi) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy AI status is unavailable.");
+        return this.workbuddyAi.status();
+      case "workbuddy-ai.parameters.get":
+        if (!this.workbuddyAi) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy AI parameters are unavailable.");
+        return this.workbuddyAi.parameters(request.params.theme);
+      case "workbuddy-ai.parameters.update":
+        if (!this.workbuddyAi) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy AI parameters are unavailable.");
+        return this.workbuddyAi.updateParameters(request.params);
+      case "workbuddy-ai.startup.get":
+        if (!this.workbuddyAi) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy AI startup settings are unavailable.");
+        return this.workbuddyAi.startupSettings();
+      case "workbuddy-ai.startup.update":
+        if (!this.workbuddyAi) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy AI startup settings are unavailable.");
+        return this.workbuddyAi.updateStartup(request.params);
+      case "workbuddy-ai.operations.get":
+        if (!this.workbuddyAi) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy AI operations are unavailable.");
+        return this.workbuddyAi.get(request.params.operationId);
+      case "workbuddy-ai.apply": case "workbuddy-ai.pause": case "workbuddy-ai.resume": case "workbuddy-ai.reset": case "workbuddy-ai.restore":
+        if (!this.workbuddyAi) throw new ContractError("METHOD_UNSUPPORTED", "WorkBuddy AI controls are unavailable.");
+        return this.workbuddyAi.command(request.method, request.params);
       case "startup.get":
         if (!this.stateRoot) throw new ContractError("METHOD_UNSUPPORTED", "Startup animation settings are unavailable.");
         return startupAnimationSettings(this.stateRoot);
@@ -396,6 +444,8 @@ export class ManagerService {
         ...(this.dshRuntime ? DSH_METHODS : this.dsh ? ["dsh.status" as const] : []),
         ...(this.dshNextRuntime ? DSH_NEXT_METHODS : this.dshNext ? ["dsh-next.status" as const] : []),
         ...(this.antigravityRuntime ? ANTIGRAVITY_METHODS : this.antigravity ? ["antigravity.status" as const] : []),
+        ...(this.workbuddyRuntime ? WORKBUDDY_METHODS : this.workbuddy ? ["workbuddy.status" as const] : []),
+        ...(this.workbuddyAiRuntime ? WORKBUDDY_AI_METHODS : this.workbuddyAi ? ["workbuddy-ai.status" as const] : []),
         ...(this.operations && this.library ? [...LIBRARY_METHODS, ...RECOVERY_METHODS] : []), ...(this.sources && this.nativeFiles && this.resources && this.operations && this.library ? SOURCE_METHODS : []),
         ...(this.packages && this.packageValidation && this.nativeFiles && this.resources && this.operations && this.library ? PACKAGE_METHODS : []),
         ...(this.community ? COMMUNITY_METHODS : []), ...(this.updates && this.nativeFiles ? UPDATE_METHODS : []),
@@ -459,7 +509,7 @@ export class ManagerService {
       const request = parseRequest({ ...value, kind: "request", method: "files.exportPackage" });
       if (request.method !== "files.exportPackage") throw new ContractError("INVALID_REQUEST", "Invalid package export request.");
       const application = request.params.application;
-      const service = application === "claude" ? this.claude : application === "dsh" ? this.dsh : application === "dsh-next" ? this.dshNext : application === "antigravity" ? this.antigravity : undefined;
+      const service = application === "claude" ? this.claude : application === "dsh" ? this.dsh : application === "dsh-next" ? this.dshNext : application === "antigravity" ? this.antigravity : application === "workbuddy" ? this.workbuddy : application === "workbuddy-ai" ? this.workbuddyAi : undefined;
       if (application && !service) throw new ContractError("METHOD_UNSUPPORTED", "Application parameters are unavailable.");
       const local = await this.find(request.params.theme);
       const appearance = application && service ? { application, parameters: (await service.parameters(request.params.theme, local)).parameters } : undefined;
@@ -560,7 +610,7 @@ export class ManagerService {
   private async get(ref: MethodMap["themes.get"]["params"]["theme"]): Promise<ThemeDetails> {
     const details = await themeDetails(await this.find(ref));
     const writerBusy = !!this.operations?.activeIds.length || !!this.updates?.busy || !!this.maintenance?.busy;
-    const libraryBusy = writerBusy || !!this.claude?.capturing || !!this.dsh?.capturing || !!this.dshNext?.capturing || !!this.antigravity?.capturing;
+    const libraryBusy = writerBusy || !!this.claude?.capturing || !!this.dsh?.capturing || !!this.dshNext?.capturing || !!this.antigravity?.capturing || !!this.workbuddy?.capturing || !!this.workbuddyAi?.capturing;
     details.availability.apply = { allowed: !!this.operations && !writerBusy, reasonCode: !this.operations ? "METHOD_UNSUPPORTED" : writerBusy ? "BUSY" : null };
     // Details outlive the current write. Contention is checked when a new edit
     // is submitted, rather than cached as a persistent editor restriction.
@@ -597,7 +647,7 @@ export class ManagerService {
     this.closing = true;
     return this.closeJob ??= (async () => {
       const events = this.events.close();
-      try { await this.community?.close(); await this.maintenance?.close(); await this.updates?.close(); await this.operations?.close(); await this.claude?.close(); await this.dsh?.close(); await this.dshNext?.close(); await this.antigravity?.close(); }
+      try { await this.community?.close(); await this.maintenance?.close(); await this.updates?.close(); await this.operations?.close(); await this.claude?.close(); await this.dsh?.close(); await this.dshNext?.close(); await this.antigravity?.close(); await this.workbuddy?.close(); await this.workbuddyAi?.close(); }
       finally { await events; await this.nativeFiles?.close(); await this.sources?.close(); await this.packages?.close(); }
     })();
   }

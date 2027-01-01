@@ -31,6 +31,9 @@ export interface TargetSkinControls {
   activeTheme: ThemeSummary | null;
   activeParameters?: ThemeParameters | null | undefined;
   currentName: string;
+  applyLabel?: string | undefined;
+  applyHint?: string | undefined;
+  windowSkin?: boolean;
   paused: boolean;
   applied: boolean;
   allowed(action: "pause" | "resume" | "reset" | "restore"): boolean;
@@ -87,6 +90,7 @@ export function ThemeDetailsPanel({
   const [quickError, setQuickError] = useState<UiMessage>("");
   const application = targetControls?.application ?? "codex";
   const systemDark = usePreviewDark(application);
+  const windowSkin = !!targetControls?.windowSkin;
 
   const themeIdentity = theme ? `${theme.ref.source}:${theme.ref.id}:${theme.revision}` : "";
   useEffect(() => {
@@ -130,7 +134,7 @@ export function ThemeDetailsPanel({
 
   const quickDirty = Object.keys(quickPatch).length > 0;
   const effectivePreview = theme
-    ? previewParameters(theme.storedParameters, quickPatch, systemDark)
+    ? previewParameters(theme.storedParameters, quickPatch, systemDark, windowSkin)
     : application !== "codex"
     ? selectedTheme ? null : targetControls?.activeParameters ?? null
     : selectedTheme ? null : activeTheme ? previewParameters(activeTheme.storedParameters, {}, systemDark) : null;
@@ -139,7 +143,7 @@ export function ThemeDetailsPanel({
     snapshot.desired.paused === false && snapshot.renderer.status === "applied" &&
     !!snapshot.engine.runtimeSessionId && snapshot.renderer.runtimeSessionId === snapshot.engine.runtimeSessionId;
   const appliedRef = rendererApplied ? targetControls ? targetControls.activeTheme?.ref : snapshot?.renderer.theme : null;
-  const isApplied = !!(appliedRef && shown && appliedRef.source === shown.ref.source && appliedRef.id === shown.ref.id);
+  const isApplied = !targetControls?.applyLabel && !!(appliedRef && shown && appliedRef.source === shown.ref.source && appliedRef.id === shown.ref.id);
   const currentName = targetControls?.currentName ?? (appliedRef
     ? activeTheme?.ref.source === appliedRef.source && activeTheme.ref.id === appliedRef.id ? activeTheme.name : appliedRef.id
     : tr(!snapshot ? "状态暂不可用" : !snapshot.desired.theme ? (snapshot.renderer.status === "removed" || snapshot.engine.health === "healthy" ? "原生面板" : "未应用主题") : paused ? "已暂停" : snapshot.engine.health === "healthy" ? "尚未核验" : snapshot.engine.health === "stopped" ? "未运行" : "需要重新连接"));
@@ -169,8 +173,10 @@ export function ThemeDetailsPanel({
   }
 
   if (onEdit) {
-    const shellVal = Math.round(((effectivePreview?.shellOpacity ?? 0.25)) * 100);
-    const surfaceVal = Math.round(((effectivePreview?.surfaceOpacity ?? 0.3)) * 100);
+    const shellVal = Math.round((effectivePreview?.shellOpacity ?? 0.25) * 100);
+    const surfaceMin = windowSkin ? 1 : 0;
+    const surfaceVal = Math.max(surfaceMin, Math.round((effectivePreview?.surfaceOpacity ?? 0.3) * 100));
+    const surfaceLabel = tr(windowSkin ? "贴肤强度" : "面板不透明度（输入框、工具面板等）");
     const bubbleVal = Math.round(((effectivePreview?.bubbleOpacity ?? 0)) * 100);
 
     return (
@@ -204,6 +210,7 @@ export function ThemeDetailsPanel({
                 }
                 name={shown.name}
                 parameters={effectivePreview}
+                windowSkin={windowSkin}
                 application={application}
                 mediaKind={shown.mediaKind}
                 visible={visible}
@@ -214,7 +221,7 @@ export function ThemeDetailsPanel({
                   <span className="dot" />
                 </div>
                 <span className="terminal-agent-label">
-                  {applicationNames[application]}
+                  {tr(applicationNames[application])}
                   {theme?.media.width && theme.media.height ? ` · ${theme.media.width}×${theme.media.height}` : ""}
                 </span>
               </div>
@@ -227,8 +234,8 @@ export function ThemeDetailsPanel({
         <div className="inspector-content">
           <div className="inspector-title-row">
             <h2 className="inspector-theme-name" title={shown?.name}>{shown?.name ?? tr("尚未选择主题")}</h2>
-            <span className="inspector-runtime-status" title={currentName}>
-              {applicationNames[application]}: {currentName}
+            <span className="inspector-runtime-status" title={`${tr(applicationNames[application])} · ${currentName}`}>
+              {tr(applicationNames[application])} · {currentName}
             </span>
           </div>
 
@@ -237,6 +244,7 @@ export function ThemeDetailsPanel({
             className={`primary inspector-btn-apply ${isApplied && !quickDirty ? "applied-state" : ""}`}
             disabled={busy || loading || (selectedTheme ? !theme || !canApply : !runtimeAllowed("resume"))}
             onClick={onApply}
+            aria-describedby={targetControls?.applyHint ? "skin-apply-hint" : undefined}
           >
             {isApplied && selectedTheme ? (
               <>
@@ -246,10 +254,11 @@ export function ThemeDetailsPanel({
             ) : (
               <>
                 <SparklesIcon className="btn-icon" />
-                <span>{tr(selectedTheme ? `应用到 ${applicationNames[application]}` : hasActiveTheme ? "继续当前皮肤" : "选择主题")}</span>
+                <span>{targetControls?.applyLabel ?? tr(selectedTheme ? `应用到 ${applicationNames[application]}` : hasActiveTheme ? "继续当前皮肤" : "选择主题")}</span>
               </>
             )}
           </button>
+          {targetControls?.applyHint && <div id="skin-apply-hint" className="notice" role="status">{targetControls.applyHint}</div>}
 
           {theme && (
             <div className="inspector-quick-sliders">
@@ -269,13 +278,13 @@ export function ThemeDetailsPanel({
                 <output className="slider-val-inline">{shellVal}%</output>
               </label>
 
-              <label className="quick-slider-row" title={tr("面板不透明度（输入框、工具面板等）")}>
+              <label className="quick-slider-row" title={surfaceLabel}>
                 <DropletsIcon className="slider-icon" />
-                <span className="slider-title-inline">{tr("面板不透明度")}</span>
+                <span className="slider-title-inline">{tr(windowSkin ? "贴肤强度" : "面板不透明度")}</span>
                 <input
                   type="range"
-                  aria-label={tr("面板不透明度（输入框、工具面板等）")}
-                  min={0}
+                  aria-label={surfaceLabel}
+                  min={surfaceMin}
                   max={100}
                   step={1}
                   value={surfaceVal}
@@ -327,7 +336,7 @@ export function ThemeDetailsPanel({
                   <button
                     type="button"
                     className="primary btn-tiny-primary"
-                    disabled={busy}
+                    disabled={busy || !canQuickEdit}
                     onClick={() => void commitQuickSave()}
                   >
                     {tr("保存微调")}

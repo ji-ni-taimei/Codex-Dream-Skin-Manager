@@ -3,15 +3,15 @@ import path from "node:path";
 import { ContractError } from "../../contracts/manager.mjs";
 import { powerShellArgs } from "./powershell.mjs";
 
-export type DshApplication = { pid: number; executable: string; startTime: string; listeners: { address: string; port: number }[] };
+export type DshApplication = { pid: number; executable: string; startTime: string; windowReady?: boolean; listeners: { address: string; port: number }[] };
 export type DshInventory = { installations: string[]; applications: DshApplication[] };
-export type DshTarget = "dsh" | "dsh-next" | "antigravity";
+export type DshTarget = "dsh" | "dsh-next" | "antigravity" | "workbuddy" | "workbuddy-ai";
 
-export async function dshProcess(root: string, action: "inventory" | "prepare", expected?: { executable: string; pid: number; startTime: string }, timeoutMs = 15000, target: DshTarget = "dsh"): Promise<DshInventory> {
+export async function dshProcess(root: string, action: "inventory" | "prepare" | "launch-window", expected?: { executable: string; pid: number; startTime: string }, timeoutMs = 15000, target: DshTarget = "dsh"): Promise<DshInventory> {
   const deadline = Date.now() + timeoutMs;
   const systemRoot = process.env.SystemRoot;
   if (!systemRoot || !path.win32.isAbsolute(systemRoot)) throw new ContractError("RUNTIME_UNAVAILABLE", "Windows system directory is unavailable.");
-  const label = target === "antigravity" ? "AntiGravity" : target === "dsh-next" ? "DSH Next" : "DSH rc";
+  const label = target === "antigravity" ? "AntiGravity" : target === "dsh-next" ? "DSH Next" : target === "workbuddy" ? "WorkBuddy" : target === "workbuddy-ai" ? "WorkBuddy AI" : "DSH rc";
   const args = ["-Action", action, "-Target", target];
   if (expected) args.push("-ExpectedExecutable", expected.executable, "-ExpectedProcessId", String(expected.pid), "-ExpectedStartTime", expected.startTime);
   const command = await powerShellArgs(root, path.join(root, "windows", "scripts", "dsh-runtime.ps1"), args);

@@ -259,18 +259,70 @@ export async function loadNativeFileMedia(payload, signal) {
   }
 }
 
-export async function claudeRendererOperation(action, payload, layout, loadMedia, loadVideo, target = 'claude') {
-  const namespace = target === 'antigravity' ? 'Antigravity' : target === 'dsh-next' ? 'DshNext' : target === 'dsh' ? 'Dsh' : 'Claude';
+function workbuddyPageUrl(urlLike, appPath, topHref) {
+  let url;
+  try { url = new URL(String(urlLike)); } catch { return false; }
+  if (url.protocol !== 'file:' || url.host || url.username || url.password ||
+    !url.pathname.startsWith('/') || url.pathname.startsWith('//')) return false;
+  const bs = String.fromCharCode(92);
+  let path;
+  try { path = decodeURIComponent(url.pathname).split(bs).join('/'); } catch { return false; }
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes(String.fromCharCode(0))) return false;
+  while (path.includes('//')) path = path.replace('//', '/');
+  const fold = typeof process !== 'undefined' && process.platform === 'win32';
+  const suffix = '/resources/app.asar/renderer/index.html';
+  if (appPath === undefined || appPath === null) {
+    if (!path.toLowerCase().endsWith(suffix)) return false;
+  } else {
+    let expected = String(appPath).split(bs).join('/');
+    if (!/^[A-Za-z]:\//.test(expected) && !expected.startsWith('/')) return false;
+    if (expected.startsWith('//')) return false;
+    if (!expected.startsWith('/')) expected = '/' + expected;
+    expected += '/renderer/index.html';
+    while (expected.includes('//')) expected = expected.replace('//', '/');
+    if (!expected.toLowerCase().endsWith(suffix)) return false;
+    if (fold ? path.toLowerCase() !== expected.toLowerCase() : path !== expected) return false;
+  }
+  if (topHref !== undefined && topHref !== null) {
+    let top;
+    try { top = new URL(String(topHref)); } catch { return false; }
+    if (top.protocol !== 'file:' || top.host || top.username || top.password || top.href !== url.href) return false;
+  }
+  for (const name of ['windowAppId', 'windowKind']) {
+    const values = url.searchParams.getAll(name);
+    if (values.length > 1) return false;
+    if (values.length === 1 && values[0] !== '' && values[0] !== 'main' && values[0] !== 'conversation') return false;
+  }
+  return true;
+}
+
+export async function claudeRendererOperation(action, payload, layout, loadMedia, loadVideo, target = 'claude', checkWorkBuddy = workbuddyPageUrl) {
+  const namespace = target === 'antigravity' ? 'Antigravity' : target === 'dsh-next' ? 'DshNext' : target === 'dsh' ? 'Dsh' : target === 'workbuddy' ? 'WORKBUDDY' : target === 'workbuddy-ai' ? 'WORKBUDDY_AI' : 'Claude';
   const key = `__dreamskin${namespace}RuntimeV1`;
   const pendingKey = `__dreamskin${namespace}PendingV1`;
   const readyKey = `__dreamskin${namespace}ReadyV1`;
   const startupKey = `__dreamskin${namespace}StartupV1`;
   const marker = `data-dreamskin-${target === 'claude-macos' ? 'claude' : target}-v1`;
-  const nativeAppearance = () => document.body?.matches('.dark, .theme-dark') ? 'dark'
-    : document.body?.matches('.light, .theme-light') ? 'light'
-    : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  const appearanceStatus = () => target === 'antigravity' ? { nativeAppearance: nativeAppearance() } : {};
-  const validBoundary = () => (target === 'antigravity'
+  const isWorkBuddyTarget = target === 'workbuddy' || target === 'workbuddy-ai';
+  const nativeAppearance = () => {
+    if (isWorkBuddyTarget) {
+      const theme = document.documentElement?.getAttribute('data-theme');
+      if (theme === 'dark' || theme === 'light') return theme;
+    } else {
+      if (document.body?.matches('.dark, .theme-dark')) return 'dark';
+      if (document.body?.matches('.light, .theme-light')) return 'light';
+    }
+    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  };
+  const appearanceStatus = () => (target === 'antigravity' || isWorkBuddyTarget)
+    ? { nativeAppearance: nativeAppearance() } : {};
+  const workbuddyPageBoundary = () => {
+    try {
+      if (window.top !== window || window.parent !== window) return false;
+      return checkWorkBuddy(location.href, undefined, window.top.location.href);
+    } catch { return false; }
+  };
+  const validBoundary = () => (isWorkBuddyTarget ? workbuddyPageBoundary() : target === 'antigravity'
     ? ['http:', 'https:'].includes(location.protocol) && location.hostname === '127.0.0.1'
     : (target === 'dsh' || target === 'dsh-next')
     ? location.protocol === 'dsh-app:' && location.hostname === 'app' && location.pathname === '/'
@@ -280,7 +332,9 @@ export async function claudeRendererOperation(action, payload, layout, loadMedia
     [...document.querySelectorAll('iframe,webview')].every(frame => window[startupKey]?.frames.has(frame) ||
       (target === 'claude-macos' && frame.tagName === 'IFRAME' && !frame.hasAttribute('src') && !frame.hasAttribute('srcdoc') &&
        frame.contentDocument?.URL === 'about:blank' && getComputedStyle(frame).visibility === 'hidden'))) && window.top === window;
-  const validPage = () => validBoundary() && (target === 'antigravity' ? !!document.querySelector('#root .agy-shell')
+  const validPage = () => validBoundary() && (isWorkBuddyTarget
+    ? !!document.querySelector('#root .main-content, #root .conversation-shell, #root .wb-home-route, #root .conversation-sidebar')
+    : target === 'antigravity' ? !!document.querySelector('#root .agy-shell')
     : (target === 'dsh' || target === 'dsh-next') ? !!document.querySelector('#root')?.firstElementChild
     : !!document.querySelector('main.dframe-content') && !!document.querySelector('aside.dframe-sidebar') && !!document.querySelector('.dframe-root'));
   const removeStartup = () => window[startupKey]?.remove();
@@ -288,6 +342,7 @@ export async function claudeRendererOperation(action, payload, layout, loadMedia
   if (action === 'cancelReady' || action === 'removeStartup') {
     cancelReady();
     if (action === 'removeStartup') removeStartup();
+    if (isWorkBuddyTarget && !validPage()) return { renderer: 'unavailable' };
     return { renderer: 'removed', revision: null };
   }
   if (action === 'ready') {
@@ -325,7 +380,7 @@ export async function claudeRendererOperation(action, payload, layout, loadMedia
     const startup = window[startupKey];
     const startupStatus = startup?.api.status();
     return { renderer: applied ? 'applied' : current ? 'unknown' : 'removed', revision: applied ? current.revision : null, ...appearanceStatus(),
-      startupError: startupStatus && ['failed', 'timeout'].includes(startupStatus.phase) ? `${target === 'antigravity' ? 'AntiGravity' : target === 'dsh-next' ? 'DSH Next' : namespace === 'Dsh' ? 'DSH rc' : 'Claude'} startup animation ${startupStatus.phase}.` : null };
+      startupError: startupStatus && ['failed', 'timeout'].includes(startupStatus.phase) ? `${target === 'antigravity' ? 'AntiGravity' : target === 'dsh-next' ? 'DSH Next' : target === 'workbuddy' ? 'WorkBuddy' : target === 'workbuddy-ai' ? 'WorkBuddy AI' : namespace === 'Dsh' ? 'DSH rc' : 'Claude'} startup animation ${startupStatus.phase}.` : null };
   }
   if (action === 'update') {
     try {
@@ -354,8 +409,8 @@ export async function claudeRendererOperation(action, payload, layout, loadMedia
     const p = payload.parameters;
     const darkQuery = matchMedia('(prefers-color-scheme: dark)');
     const draw = () => {
-      const autoDark = target === 'antigravity' && document.body.matches('.dark, .theme-dark, .light, .theme-light')
-        ? document.body.matches('.dark, .theme-dark') : darkQuery.matches;
+      const reportedAppearance = appearanceStatus().nativeAppearance;
+      const autoDark = reportedAppearance === undefined ? darkQuery.matches : reportedAppearance === 'dark';
       const dark = p.appearance === 'dark' || (p.appearance !== 'light' && autoDark);
       const color = dark ? '24,24,28' : '248,247,244';
       const shell = p.shellOpacity ?? .25;
@@ -373,7 +428,34 @@ export async function claudeRendererOperation(action, payload, layout, loadMedia
       Object.assign(media.element.style, { width: `${box.width}px`, height: `${box.height}px`, left: `${box.x}px`, top: `${box.y}px` });
       background.style.background = `rgb(${color})`;
       mask.style.background = `rgba(${color},${shell})`;
-      const surfaces = target === 'antigravity' ? `
+      const surfaces = isWorkBuddyTarget ? `
+        html[${marker}="active"] body,
+        html[${marker}="active"] #root,
+        html[${marker}="active"] .wb-home-route,
+        html[${marker}="active"] .main-content,
+        html[${marker}="active"] .main-content--chat,
+        html[${marker}="active"] .main-content--initializing,
+        html[${marker}="active"] .workbuddy-topbar,
+        html[${marker}="active"] #workbuddy-menubar-container,
+        html[${marker}="active"] #workbuddy-window-controls-container,
+        html[${marker}="active"] #workbuddy-window-controls-container .workbuddy-window-controls,
+        html[${marker}="active"] .conversation-shell,
+        html[${marker}="active"] .chat-container,
+        html[${marker}="active"] .layout-window-frame,
+        html[${marker}="active"] .conversation-list,
+        html[${marker}="active"] .teams-container,
+        html[${marker}="active"] .teams-grid-scroll-content,
+        html[${marker}="active"] .teams-container [data-view-id]:not([data-view-id=sidebar]),
+        html[${marker}="active"] .claw-agent-chat-pane,
+        html[${marker}="active"] .main-content .welcome,
+        html[${marker}="active"] [data-view-id=sidebar] .conversation-sidebar,
+        html[${marker}="active"] :is(.wb-home-composer__input-slot, .conversation-input__box) :is(.cr-input-box__main, .cr-input-container),
+        html[${marker}="active"] .wb-home-composer__input-slot .conversation-input__box { background: transparent !important; }
+        html[${marker}="active"] [data-view-id=sidebar],
+        html[${marker}="active"] .conversation-sidebar,
+        html[${marker}="active"] .wb-home-composer__input-slot,
+        html[${marker}="active"] .conversation-input__box { background: rgba(${color},${surface}) !important; }
+      ` : target === 'antigravity' ? `
 html[${marker}="active"] body {
   color-scheme: ${dark ? 'dark' : 'light'};
   color: ${foreground};
@@ -497,7 +579,8 @@ ${surfaces}
     // Session switches rebuild the shell while the route remains in Code.
     const routeChanged = () => { if (!validBoundary()) remove(); };
     const observer = new MutationObserver(routeChanged);
-    const themeObserver = target === 'antigravity' ? new MutationObserver(draw) : null;
+    const themeObserver = target === 'antigravity' || isWorkBuddyTarget
+      ? new MutationObserver(draw) : null;
     const state = { remove, revision: payload.revision, mediaKey: payload.mediaKey,
       update(next) {
         Object.assign(p, next.parameters);
@@ -505,11 +588,12 @@ ${surfaces}
         state.revision = next.revision;
         draw();
       },
-      active: () => validBoundary() && background.isConnected && style.isConnected && media.healthy() &&
+      active: () => (isWorkBuddyTarget ? validPage() : validBoundary()) && background.isConnected && style.isConnected && media.healthy() &&
       document.documentElement.getAttribute(marker) === 'active' && !!style.sheet?.cssRules.length };
     window[key] = state; installed = true;
     observer.observe(document.documentElement, { childList: true, subtree: true });
-    themeObserver?.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    if (target === 'antigravity') themeObserver?.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    if (isWorkBuddyTarget) themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     addEventListener('resize', draw);
     addEventListener('popstate', routeChanged);
     addEventListener('hashchange', routeChanged);
@@ -529,13 +613,13 @@ function prepareClaudePayload(payload) {
 // Adapters declare delivery explicitly. Keep standalone source builders usable
 // with file payloads and the pre-existing AntiGravity calling convention.
 function sourceMediaDelivery(target, source) {
-  return source?.mediaFilePath || source?.mediaInputId || source?.mediaKey || target === 'antigravity' ? 'file' : 'base64';
+  return source?.mediaFilePath || source?.mediaInputId || source?.mediaKey || target === 'antigravity' || target === 'workbuddy' || target === 'workbuddy-ai' ? 'file' : 'base64';
 }
 
 export function buildClaudeRendererSource(action, payload = null, target = 'claude', mediaDelivery = sourceMediaDelivery(target, payload)) {
   if (!['inspect', 'apply', 'update', 'remove', 'removeStartup', 'ready', 'cancelReady'].includes(action)) throw new Error('Unsupported Claude renderer operation.');
   const native = mediaDelivery === 'file';
-  return `(${claudeRendererOperation.toString()})(${JSON.stringify(action)},${JSON.stringify(native ? payload : prepareClaudePayload(payload))},${claudeBackgroundLayout.toString()},${native ? loadNativeFileMedia.toString() : loadClaudeMedia.toString()},${native ? 'null' : loadClaudeVideo.toString()},${JSON.stringify(target)})`;
+  return `(${claudeRendererOperation.toString()})(${JSON.stringify(action)},${JSON.stringify(native ? payload : prepareClaudePayload(payload))},${claudeBackgroundLayout.toString()},${native ? loadNativeFileMedia.toString() : loadClaudeMedia.toString()},${native ? 'null' : loadClaudeVideo.toString()},${JSON.stringify(target)},${(target === 'workbuddy' || target === 'workbuddy-ai') ? workbuddyPageUrl.toString() : 'null'})`;
 }
 
 function installClaudeStartupVideo(payload, loadVideo) {
@@ -598,7 +682,7 @@ export function buildClaudeStartupVideoSource(video, target = 'claude', mediaDel
 
 export function buildClaudeStartupSource(source, target = 'claude') {
   return `(()=>{
-    const key=${JSON.stringify(target === 'antigravity' ? '__dreamskinAntigravityStartupV1' : target === 'dsh-next' ? '__dreamskinDshNextStartupV1' : target === 'dsh' ? '__dreamskinDshStartupV1' : '__dreamskinClaudeStartupV1')};
+    const key=${JSON.stringify(target === 'antigravity' ? '__dreamskinAntigravityStartupV1' : target === 'dsh-next' ? '__dreamskinDshNextStartupV1' : target === 'dsh' ? '__dreamskinDshStartupV1' : target === 'workbuddy' ? '__dreamskinWORKBUDDYStartupV1' : target === 'workbuddy-ai' ? '__dreamskinWORKBUDDY_AIStartupV1' : '__dreamskinClaudeStartupV1')};
     const owned=window[key];
     if(owned)return {installed:true,alreadyActive:true};
     if(window.__aemeathExtension)throw new Error('Another startup animation already owns this page.');
@@ -619,20 +703,24 @@ export function buildClaudeStartupSource(source, target = 'claude') {
 
 // Lives in Claude's main process so closing the manager transport does not
 // disable a user's selected appearance. All listeners and sources are owned.
-export function installClaudeMainController(electron, rendererSource, target = 'claude', setFileInput = null, options = { mediaDelivery: target === 'antigravity' ? 'file' : 'base64' }) {
-  const namespace = target === 'antigravity' ? 'Antigravity' : target === 'dsh-next' ? 'DshNext' : target === 'dsh' ? 'Dsh' : 'Claude';
+export function installClaudeMainController(electron, rendererSource, target = 'claude', setFileInput = null, options = { mediaDelivery: target === 'antigravity' || target === 'workbuddy' || target === 'workbuddy-ai' ? 'file' : 'base64' }, workbuddyPageCheck = workbuddyPageUrl) {
+  const namespace = target === 'antigravity' ? 'Antigravity' : target === 'dsh-next' ? 'DshNext' : target === 'dsh' ? 'Dsh' : target === 'workbuddy' ? 'WORKBUDDY' : target === 'workbuddy-ai' ? 'WORKBUDDY_AI' : 'Claude';
   const key = `__dreamskin${namespace}ControllerV1`;
   const dispatchKey = `__dreamskin${namespace}DispatchV1`;
   const native = options.mediaDelivery === 'file';
   if (globalThis[key]) return globalThis[key];
   const records = new Map();
   let desired = null, startupSource = null, epoch = 0, disposed = false, commanding = false;
-  const isDsh = target === 'dsh' || target === 'dsh-next' || target === 'antigravity';
+  const isWorkBuddyPage = target === 'workbuddy' || target === 'workbuddy-ai';
+  const isDsh = target === 'dsh' || target === 'dsh-next' || target === 'antigravity' || isWorkBuddyPage;
+  const workbuddyPage = (url) => isWorkBuddyPage && !!workbuddyPageCheck &&
+    workbuddyPageCheck(url.href, electron.app.getAppPath());
   const eligible = (page, anyRoute = false) => {
     if (page.isDestroyed() || (page.getType() !== 'window' && !(target === 'antigravity' && page.getType() === 'browserView'))) return false;
     try {
       const url = new URL(page.getURL());
-      return target === 'antigravity' ? ['http:', 'https:'].includes(url.protocol) && url.hostname === '127.0.0.1'
+      return isWorkBuddyPage ? workbuddyPage(url)
+        : target === 'antigravity' ? ['http:', 'https:'].includes(url.protocol) && url.hostname === '127.0.0.1'
         : (target === 'dsh' || target === 'dsh-next') ? url.protocol === 'dsh-app:' && url.hostname === 'app' && url.pathname === '/'
         : ((url.protocol === 'app:' && url.hostname === 'localhost') || (target === 'claude-macos' && url.origin === 'https://claude.ai')) &&
           ((anyRoute && url.protocol === 'app:') || url.pathname === '/epitaxy' || url.pathname.startsWith('/epitaxy/'));
@@ -759,7 +847,7 @@ export function installClaudeMainController(electron, rendererSource, target = '
         for (const page of electron.webContents.getAllWebContents().filter(page => eligible(page))) {
           try {
             const result = await page.executeJavaScript(rendererSource('inspect'));
-            if (target === 'antigravity' && result.renderer === 'unavailable') continue;
+            if ((target === 'antigravity' || isWorkBuddyPage) && result.renderer === 'unavailable') continue;
             const record = records.get(page);
             results.push({ ...result, error: record?.error || result.error, startupError: record?.startupError || result.startupError });
           } catch (error) { results.push({ renderer: 'unknown', failed: true, error: String(error?.message ?? error) }); }
@@ -798,7 +886,7 @@ export function installClaudeMainController(electron, rendererSource, target = '
             const result = action === 'apply'
               ? await applyPage(page, payload, () => current(record, generation, document, dispatch))
               : await page.executeJavaScript(rendererSource(action === 'configureStartup' ? (source ? 'cancelReady' : 'removeStartup') : action, payload));
-            if (target === 'antigravity' && result.renderer === 'unavailable') continue;
+            if ((target === 'antigravity' || isWorkBuddyPage) && result.renderer === 'unavailable') continue;
             results.push(result);
             if (action === 'apply' && result.renderer === 'applied' && result.revision === payload.revision) {
               if (record && current(record, generation, document, dispatch)) {
@@ -830,10 +918,10 @@ export function installClaudeMainController(electron, rendererSource, target = '
 export function buildClaudeMainSource(action, payload = null, startupSource = null, target = 'claude', playStartup = false, mediaDelivery = sourceMediaDelivery(target, payload ?? startupSource)) {
   const native = mediaDelivery === 'file';
   if (!native) payload = prepareClaudePayload(payload);
-  const namespace = target === 'antigravity' ? 'Antigravity' : target === 'dsh-next' ? 'DshNext' : target === 'dsh' ? 'Dsh' : 'Claude';
+  const namespace = target === 'antigravity' ? 'Antigravity' : target === 'dsh-next' ? 'DshNext' : target === 'dsh' ? 'Dsh' : target === 'workbuddy' ? 'WORKBUDDY' : target === 'workbuddy-ai' ? 'WORKBUDDY_AI' : 'Claude';
   const controllerKey = JSON.stringify(`__dreamskin${namespace}ControllerV1`);
   const dispatchKey = JSON.stringify(`__dreamskin${namespace}DispatchV1`);
-  const factory = `function(action,payload){return '('+${JSON.stringify(claudeRendererOperation.toString())}+')('+JSON.stringify(action)+','+JSON.stringify(payload ?? null)+','+${JSON.stringify(claudeBackgroundLayout.toString())}+','+${JSON.stringify(native ? loadNativeFileMedia.toString() : loadClaudeMedia.toString())}+','+${JSON.stringify(native ? 'null' : loadClaudeVideo.toString())}+','+${JSON.stringify(JSON.stringify(target))}+')';}`;
+  const factory = `function(action,payload){return '('+${JSON.stringify(claudeRendererOperation.toString())}+')('+JSON.stringify(action)+','+JSON.stringify(payload ?? null)+','+${JSON.stringify(claudeBackgroundLayout.toString())}+','+${JSON.stringify(native ? loadNativeFileMedia.toString() : loadClaudeMedia.toString())}+','+${JSON.stringify(native ? 'null' : loadClaudeVideo.toString())}+','+${JSON.stringify(JSON.stringify(target))}+','+${JSON.stringify((target === 'workbuddy' || target === 'workbuddy-ai') ? workbuddyPageUrl.toString() : 'null')}+')';}`;
   return `(async()=>{
     let electron;
     if(typeof require==='function')electron=require('electron');
@@ -843,6 +931,7 @@ export function buildClaudeMainSource(action, payload = null, startupSource = nu
       electron=nodeModule.createRequire(process.execPath)('electron');
     }
     if(!electron?.webContents||!electron.app)return {supported:false};
+    const workbuddyPage=${(target === 'workbuddy' || target === 'workbuddy-ai') ? workbuddyPageUrl.toString() : 'null'};
     const rendererSource=${factory};
     let controller=globalThis[${controllerKey}];
     ${target === 'claude-macos' && action === 'inspect' ? 'if(controller?.rendererSourceKey!==rendererSource.toString())controller=null;' : ''}
@@ -859,7 +948,7 @@ export function buildClaudeMainSource(action, payload = null, startupSource = nu
       if(active===previous)delete globalThis[${controllerKey}];
       controller=null;controllerMigrated=true;
     }` : ''}
-    ${action === 'inspect' || action === 'remove' ? '' : `controller??=(${installClaudeMainController.toString()})(electron,rendererSource,${JSON.stringify(target)},${native ? setMediaFileInput.toString() : 'null'},${JSON.stringify({ mediaDelivery })});`}
+    ${action === 'inspect' || action === 'remove' ? '' : `controller??=(${installClaudeMainController.toString()})(electron,rendererSource,${JSON.stringify(target)},${native ? setMediaFileInput.toString() : 'null'},${JSON.stringify({ mediaDelivery })},workbuddyPage);`}
     ${action === 'apply' ? `if(savedStartupSource!==undefined){
       const configuring=controller.command('configureStartup',null,savedStartupSource);
       const dispatch=globalThis[${dispatchKey}];
@@ -888,11 +977,11 @@ export function buildClaudeMainSource(action, payload = null, startupSource = nu
     for(const page of electron.webContents.getAllWebContents()){
       if(page.isDestroyed()||(page.getType()!=='window'&&!(${JSON.stringify(target === 'antigravity')}&&page.getType()==='browserView')))continue;
       let url;try{url=new URL(page.getURL());}catch{continue;}
-      ${target === 'antigravity' ? "if((url.protocol!=='http:'&&url.protocol!=='https:')||url.hostname!=='127.0.0.1')continue;" : (target === 'dsh' || target === 'dsh-next') ? "if(url.protocol!=='dsh-app:'||url.hostname!=='app'||url.pathname!=='/')continue;" : `if(!((url.protocol==='app:'&&url.hostname==='localhost')||(${JSON.stringify(target === 'claude-macos')}&&url.origin==='https://claude.ai'))||((${JSON.stringify(action)}!=='remove'||url.protocol!=='app:')&&url.pathname!=='/epitaxy'&&!url.pathname.startsWith('/epitaxy/')))continue;`}
+      ${(target === 'workbuddy' || target === 'workbuddy-ai') ? "if(!workbuddyPage(url.href,electron.app.getAppPath()))continue;" : target === 'antigravity' ? "if((url.protocol!=='http:'&&url.protocol!=='https:')||url.hostname!=='127.0.0.1')continue;" : (target === 'dsh' || target === 'dsh-next') ? "if(url.protocol!=='dsh-app:'||url.hostname!=='app'||url.pathname!=='/')continue;" : `if(!((url.protocol==='app:'&&url.hostname==='localhost')||(${JSON.stringify(target === 'claude-macos')}&&url.origin==='https://claude.ai'))||((${JSON.stringify(action)}!=='remove'||url.protocol!=='app:')&&url.pathname!=='/epitaxy'&&!url.pathname.startsWith('/epitaxy/')))continue;`}
       if(dispatch&&globalThis[${dispatchKey}]!==dispatch)return {supported:true,results,cancelled:true};
       try{
         const result=await page.executeJavaScript(rendererSource(${JSON.stringify(action)},null));
-        ${target === 'antigravity' ? "if(result.renderer==='unavailable')continue;" : ''}
+        ${(target === 'antigravity' || target === 'workbuddy' || target === 'workbuddy-ai') ? "if(result.renderer==='unavailable')continue;" : ''}
         results.push(result);
       }
       catch(error){results.push({renderer:'unknown',failed:true,error:String(error?.message??error)});}

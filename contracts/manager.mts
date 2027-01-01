@@ -21,9 +21,11 @@ export const CLAUDE_METHODS = ["claude.status", "claude.apply", "claude.pause", 
 export const DSH_METHODS = ["dsh.status", "dsh.apply", "dsh.pause", "dsh.resume", "dsh.reset", "dsh.restore", "dsh.operations.get", "dsh.parameters.get", "dsh.parameters.update", "dsh.startup.get", "dsh.startup.update"] as const;
 export const DSH_NEXT_METHODS = ["dsh-next.status", "dsh-next.apply", "dsh-next.pause", "dsh-next.resume", "dsh-next.reset", "dsh-next.restore", "dsh-next.operations.get", "dsh-next.parameters.get", "dsh-next.parameters.update", "dsh-next.startup.get", "dsh-next.startup.update"] as const;
 export const ANTIGRAVITY_METHODS = ["antigravity.status", "antigravity.apply", "antigravity.pause", "antigravity.resume", "antigravity.reset", "antigravity.restore", "antigravity.operations.get", "antigravity.parameters.get", "antigravity.parameters.update", "antigravity.startup.get", "antigravity.startup.update"] as const;
+export const WORKBUDDY_METHODS = ["workbuddy.status", "workbuddy.apply", "workbuddy.pause", "workbuddy.resume", "workbuddy.reset", "workbuddy.restore", "workbuddy.operations.get", "workbuddy.parameters.get", "workbuddy.parameters.update", "workbuddy.startup.get", "workbuddy.startup.update"] as const;
+export const WORKBUDDY_AI_METHODS = ["workbuddy-ai.status", "workbuddy-ai.apply", "workbuddy-ai.pause", "workbuddy-ai.resume", "workbuddy-ai.reset", "workbuddy-ai.restore", "workbuddy-ai.operations.get", "workbuddy-ai.parameters.get", "workbuddy-ai.parameters.update", "workbuddy-ai.startup.get", "workbuddy-ai.startup.update"] as const;
 export type RuntimeMethod = typeof RUNTIME_METHODS[number];
 export type RuntimeCommand = { method: RuntimeMethod; params: { operationId: string; expectedRuntimeRevision: string } };
-export type ManagerMethod = ReadMethod | typeof SESSION_METHODS[number] | typeof MEDIA_METHOD | typeof OPERATION_METHODS[number] | ThemeEditMethod | typeof SOURCE_METHODS[number] | typeof PACKAGE_METHODS[number] | typeof COMMUNITY_METHODS[number] | typeof UPDATE_METHODS[number] | typeof DESKTOP_METHODS[number] | typeof MAINTENANCE_METHODS[number] | typeof RECOVERY_METHODS[number] | RuntimeMethod | typeof STARTUP_METHODS[number] | typeof CLAUDE_METHODS[number] | typeof DSH_METHODS[number] | typeof DSH_NEXT_METHODS[number] | typeof ANTIGRAVITY_METHODS[number];
+export type ManagerMethod = ReadMethod | typeof SESSION_METHODS[number] | typeof MEDIA_METHOD | typeof OPERATION_METHODS[number] | ThemeEditMethod | typeof SOURCE_METHODS[number] | typeof PACKAGE_METHODS[number] | typeof COMMUNITY_METHODS[number] | typeof UPDATE_METHODS[number] | typeof DESKTOP_METHODS[number] | typeof MAINTENANCE_METHODS[number] | typeof RECOVERY_METHODS[number] | RuntimeMethod | typeof STARTUP_METHODS[number] | typeof CLAUDE_METHODS[number] | typeof DSH_METHODS[number] | typeof DSH_NEXT_METHODS[number] | typeof ANTIGRAVITY_METHODS[number] | typeof WORKBUDDY_METHODS[number] | typeof WORKBUDDY_AI_METHODS[number];
 export const ERROR_CODES = [
   "PROTOCOL_UNSUPPORTED", "INVALID_REQUEST", "METHOD_UNSUPPORTED", "BACKEND_UNAVAILABLE",
   "THEME_NOT_FOUND", "THEME_INVALID", "THEME_CHANGED", "CATALOG_CHANGED", "MEDIA_UNSUPPORTED",
@@ -61,7 +63,7 @@ export interface ThemeParameters {
   shellOpacity: number | null;
   accent: string | null;
 }
-export type AppearanceTarget = "claude" | "dsh" | "dsh-next" | "antigravity";
+export type AppearanceTarget = "claude" | "dsh" | "dsh-next" | "antigravity" | "workbuddy" | "workbuddy-ai";
 export type AppearanceParameters = Pick<ThemeParameters, "appearance" | "focusX" | "focusY" | "positionX" | "positionY" | "zoom" | "playbackRate" | "positionMode" | "framingEnabled" | "shellOpacity" | "bubbleOpacity" | "surfaceOpacity" | "accent">;
 export const APPEARANCE_PARAMETER_KEYS = ["appearance", "focusX", "focusY", "positionX", "positionY", "zoom", "playbackRate", "positionMode", "framingEnabled", "shellOpacity", "bubbleOpacity", "surfaceOpacity", "accent"] as const;
 export interface AppearanceSnapshot<T extends AppearanceTarget = AppearanceTarget> {
@@ -274,6 +276,28 @@ export interface MethodMap {
   "antigravity.parameters.update": { params: { theme: ThemeRef; expectedRevision: string; parameters: Partial<AppearanceParameters> }; result: { parameters: Partial<AppearanceParameters>; snapshot: AppearanceSnapshot<"antigravity"> | null; refreshError: ManagerError | null } };
   "antigravity.startup.get": { params: Record<string, never>; result: StartupAnimationSettings };
   "antigravity.startup.update": { params: StartupAnimationUpdate; result: StartupAnimationSettings };
+  "workbuddy.status": { params: Record<string, never>; result: AppearanceSnapshot<"workbuddy"> };
+  "workbuddy.apply": { params: { operationId: string; theme: ThemeRef; expectedRevision: string; parameters?: Partial<AppearanceParameters> }; result: AppearanceOperation<"workbuddy"> };
+  "workbuddy.pause": { params: { operationId: string }; result: AppearanceOperation<"workbuddy"> };
+  "workbuddy.resume": { params: { operationId: string }; result: AppearanceOperation<"workbuddy"> };
+  "workbuddy.reset": { params: { operationId: string }; result: AppearanceOperation<"workbuddy"> };
+  "workbuddy.restore": { params: { operationId: string }; result: AppearanceOperation<"workbuddy"> };
+  "workbuddy.operations.get": { params: { operationId: string }; result: AppearanceOperation<"workbuddy"> };
+  "workbuddy.parameters.get": { params: { theme: ThemeRef }; result: { parameters: Partial<AppearanceParameters> } };
+  "workbuddy.parameters.update": { params: { theme: ThemeRef; expectedRevision: string; parameters: Partial<AppearanceParameters> }; result: { parameters: Partial<AppearanceParameters>; snapshot: AppearanceSnapshot<"workbuddy"> | null; refreshError: ManagerError | null } };
+  "workbuddy.startup.get": { params: Record<string, never>; result: StartupAnimationSettings };
+  "workbuddy.startup.update": { params: StartupAnimationUpdate; result: StartupAnimationSettings };
+  "workbuddy-ai.status": { params: Record<string, never>; result: AppearanceSnapshot<"workbuddy-ai"> };
+  "workbuddy-ai.apply": { params: { operationId: string; theme: ThemeRef; expectedRevision: string; parameters?: Partial<AppearanceParameters> }; result: AppearanceOperation<"workbuddy-ai"> };
+  "workbuddy-ai.pause": { params: { operationId: string }; result: AppearanceOperation<"workbuddy-ai"> };
+  "workbuddy-ai.resume": { params: { operationId: string }; result: AppearanceOperation<"workbuddy-ai"> };
+  "workbuddy-ai.reset": { params: { operationId: string }; result: AppearanceOperation<"workbuddy-ai"> };
+  "workbuddy-ai.restore": { params: { operationId: string }; result: AppearanceOperation<"workbuddy-ai"> };
+  "workbuddy-ai.operations.get": { params: { operationId: string }; result: AppearanceOperation<"workbuddy-ai"> };
+  "workbuddy-ai.parameters.get": { params: { theme: ThemeRef }; result: { parameters: Partial<AppearanceParameters> } };
+  "workbuddy-ai.parameters.update": { params: { theme: ThemeRef; expectedRevision: string; parameters: Partial<AppearanceParameters> }; result: { parameters: Partial<AppearanceParameters>; snapshot: AppearanceSnapshot<"workbuddy-ai"> | null; refreshError: ManagerError | null } };
+  "workbuddy-ai.startup.get": { params: Record<string, never>; result: StartupAnimationSettings };
+  "workbuddy-ai.startup.update": { params: StartupAnimationUpdate; result: StartupAnimationSettings };
   "startup.get": { params: Record<string, never>; result: StartupAnimationSettings };
   "startup.update": { params: StartupAnimationUpdate; result: StartupAnimationSettings };
   "desktop.get": { params: Record<string, never>; result: DesktopInfo };
@@ -443,29 +467,35 @@ export function parseRequest(value: unknown): ManagerRequest {
   if (value.kind !== "request" || responseId(value) === null || !boundedText(value.method, 80) || !record(value.params)) {
     throw new ContractError("INVALID_REQUEST", "Invalid request envelope.");
   }
-  if (!([...READ_METHODS, ...SESSION_METHODS, MEDIA_METHOD, ...OPERATION_METHODS, ...LIBRARY_METHODS, ...SOURCE_METHODS, ...PACKAGE_METHODS, ...COMMUNITY_METHODS, ...UPDATE_METHODS, ...DESKTOP_METHODS, ...MAINTENANCE_METHODS, ...RECOVERY_METHODS, ...RUNTIME_METHODS, ...STARTUP_METHODS, ...CLAUDE_METHODS, ...DSH_METHODS, ...DSH_NEXT_METHODS, ...ANTIGRAVITY_METHODS] as readonly string[]).includes(value.method)) {
+  if (!([...READ_METHODS, ...SESSION_METHODS, MEDIA_METHOD, ...OPERATION_METHODS, ...LIBRARY_METHODS, ...SOURCE_METHODS, ...PACKAGE_METHODS, ...COMMUNITY_METHODS, ...UPDATE_METHODS, ...DESKTOP_METHODS, ...MAINTENANCE_METHODS, ...RECOVERY_METHODS, ...RUNTIME_METHODS, ...STARTUP_METHODS, ...CLAUDE_METHODS, ...DSH_METHODS, ...DSH_NEXT_METHODS, ...ANTIGRAVITY_METHODS, ...WORKBUDDY_METHODS, ...WORKBUDDY_AI_METHODS] as readonly string[]).includes(value.method)) {
     throw new ContractError("METHOD_UNSUPPORTED", "This method is not implemented by this backend.");
   }
   const params = value.params;
   switch (value.method) {
-    case "claude.status": case "dsh.status": case "dsh-next.status": case "antigravity.status": fields(params, []); break;
+    case "claude.status": case "dsh.status": case "dsh-next.status": case "antigravity.status": case "workbuddy.status": case "workbuddy-ai.status": fields(params, []); break;
     case "claude.pause": case "claude.resume": case "claude.reset": case "claude.restore": case "claude.operations.get":
     case "dsh.pause": case "dsh.resume": case "dsh.reset": case "dsh.restore": case "dsh.operations.get":
     case "dsh-next.pause": case "dsh-next.resume": case "dsh-next.reset": case "dsh-next.restore": case "dsh-next.operations.get":
     case "antigravity.pause": case "antigravity.resume": case "antigravity.reset": case "antigravity.restore": case "antigravity.operations.get":
+    case "workbuddy.pause": case "workbuddy.resume": case "workbuddy.reset": case "workbuddy.restore": case "workbuddy.operations.get":
+    case "workbuddy-ai.pause": case "workbuddy-ai.resume": case "workbuddy-ai.reset": case "workbuddy-ai.restore": case "workbuddy-ai.operations.get":
       fields(params, ["operationId"]);
       if (!validOperationId(params.operationId)) throw new ContractError("INVALID_REQUEST", "Invalid appearance operation identity.");
       break;
-    case "claude.parameters.get": case "dsh.parameters.get": case "dsh-next.parameters.get": case "antigravity.parameters.get": fields(params, ["theme"]); parseThemeRef(params.theme); break;
-    case "claude.apply": case "claude.parameters.update": case "dsh.apply": case "dsh.parameters.update": case "dsh-next.apply": case "dsh-next.parameters.update": case "antigravity.apply": case "antigravity.parameters.update":
-      fields(params, ["theme", "expectedRevision", "parameters", ...((value.method === "claude.apply" || value.method === "dsh.apply" || value.method === "dsh-next.apply" || value.method === "antigravity.apply") ? ["operationId"] : [])]);
+    case "claude.parameters.get": case "dsh.parameters.get": case "dsh-next.parameters.get": case "antigravity.parameters.get": case "workbuddy.parameters.get": case "workbuddy-ai.parameters.get": fields(params, ["theme"]); parseThemeRef(params.theme); break;
+    case "claude.apply": case "claude.parameters.update": case "dsh.apply": case "dsh.parameters.update":
+    case "dsh-next.apply": case "dsh-next.parameters.update": case "antigravity.apply": case "antigravity.parameters.update":
+    case "workbuddy.apply": case "workbuddy.parameters.update": case "workbuddy-ai.apply": case "workbuddy-ai.parameters.update": {
+      const applying = value.method.endsWith(".apply");
+      fields(params, ["theme", "expectedRevision", "parameters", ...(applying ? ["operationId"] : [])]);
       parseThemeRef(params.theme);
       if (typeof params.expectedRevision !== "string" || !/^[a-f0-9]{64}$/.test(params.expectedRevision) ||
-          ((value.method === "claude.apply" || value.method === "dsh.apply" || value.method === "dsh-next.apply" || value.method === "antigravity.apply") && !validOperationId(params.operationId))) throw new ContractError("INVALID_REQUEST", "Invalid appearance theme revision or operation identity.");
-      if ((value.method === "claude.parameters.update" || value.method === "dsh.parameters.update" || value.method === "dsh-next.parameters.update" || value.method === "antigravity.parameters.update") || params.parameters !== undefined) parseAppearanceParameters(params.parameters);
+          (applying && !validOperationId(params.operationId))) throw new ContractError("INVALID_REQUEST", "Invalid appearance theme revision or operation identity.");
+      if (!applying || params.parameters !== undefined) parseAppearanceParameters(params.parameters);
       break;
-    case "startup.get": case "claude.startup.get": case "dsh.startup.get": case "dsh-next.startup.get": case "antigravity.startup.get": fields(params, []); break;
-    case "startup.update": case "claude.startup.update": case "dsh.startup.update": case "dsh-next.startup.update": case "antigravity.startup.update":
+    }
+    case "startup.get": case "claude.startup.get": case "dsh.startup.get": case "dsh-next.startup.get": case "antigravity.startup.get": case "workbuddy.startup.get": case "workbuddy-ai.startup.get": fields(params, []); break;
+    case "startup.update": case "claude.startup.update": case "dsh.startup.update": case "dsh-next.startup.update": case "antigravity.startup.update": case "workbuddy.startup.update": case "workbuddy-ai.startup.update":
       fields(params, ["enabled", "theme", "expectedRevision"]);
       if ((!Object.hasOwn(params, "enabled") && !Object.hasOwn(params, "theme")) ||
           (Object.hasOwn(params, "enabled") && typeof params.enabled !== "boolean")) throw new ContractError("INVALID_REQUEST", "Invalid startup animation settings.");
@@ -543,7 +573,7 @@ export function parseRequest(value: unknown): ManagerRequest {
       break;
     case "files.saveOriginal": case "files.playOriginal": case "files.exportPackage":
       fields(params, ["theme", "revision", ...(value.method === "files.exportPackage" ? ["application"] : [])]); parseThemeRef(params.theme);
-      if (params.application !== undefined && (typeof params.application !== "string" || !["claude", "dsh", "dsh-next", "antigravity"].includes(params.application))) throw new ContractError("INVALID_REQUEST", "Invalid export application.");
+      if (params.application !== undefined && (typeof params.application !== "string" || !["claude", "dsh", "dsh-next", "antigravity", "workbuddy", "workbuddy-ai"].includes(params.application))) throw new ContractError("INVALID_REQUEST", "Invalid export application.");
       if (typeof params.revision !== "string" || !/^[a-f0-9]{64}$/.test(params.revision)) throw new ContractError("INVALID_REQUEST", "Invalid original media request.");
       break;
     case "desktop.get": case "desktop.intents": case "maintenance.inspect": fields(params, []); break;

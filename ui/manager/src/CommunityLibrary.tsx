@@ -5,7 +5,7 @@ import type { ManagerClient } from "./client";
 import type { CommunityActionRequest, CommunityDownloadUpdate } from "./CommunityPanel";
 import { useMessage, useText } from "./desktop";
 import { MediaPreview } from "./MediaPreview";
-import { emptyParameters, previewParameters } from "./preview-model";
+import { emptyParameters } from "./preview-model";
 import { Select } from "./Select";
 import { errorMessage } from "./ui-message";
 import type { UiMessage } from "./ui-message";
@@ -26,6 +26,7 @@ export function CommunityLibrary({
   onAction,
   onDelete,
   application = "codex",
+  windowSkin = false,
   activeThemes,
 }: {
   client: ManagerClient;
@@ -36,6 +37,7 @@ export function CommunityLibrary({
   platform: HelloResult["platform"];
   engineVersion: string | null;
   application?: ApplicationTarget | undefined;
+  windowSkin?: boolean;
   activeThemes: (ThemeRef | null)[];
   onAction(theme: CommunityTheme, action: CommunityActionRequest["action"]): void;
   onDelete(local: NonNullable<CommunityTheme["downloaded"]>): void;
@@ -273,13 +275,14 @@ export function CommunityLibrary({
                   client={client}
                   target={{ kind: "community", version: theme.id, variant: "preview" }}
                   name={theme.name}
-                  parameters={previewParameters(emptyParameters, { appearance: application !== "codex" ? "auto" : theme.appearance ?? "auto" })}
+                  parameters={{ ...emptyParameters, appearance: application !== "codex" ? "auto" : theme.appearance ?? "auto" }}
+                  windowSkin={windowSkin}
                   application={application}
                   visible={visible}
                 />
                 <div className="terminal-header-overlay" aria-hidden="true">
                   <div className="terminal-dots"><span className="dot" /><span className="dot" /></div>
-                  <span className="terminal-agent-label">{applicationNames[application]}</span>
+                  <span className="terminal-agent-label">{tr(applicationNames[application])}</span>
                 </div>
               </div>
             </div>
@@ -297,8 +300,10 @@ export function CommunityLibrary({
                 onClick={() => onAction(theme, "apply")}
               >
                 <SparklesIcon className="btn-icon" />
-                <span>{tr(theme.downloaded ? `应用到 ${applicationNames[application]}` : `获取并应用到 ${applicationNames[application]}`)}</span>
+                <span>{tr(windowSkin ? (theme.downloaded ? "使用窗口贴肤（文字会叠色）" : "下载并使用窗口贴肤")
+                  : theme.downloaded ? `应用到 ${applicationNames[application]}` : `获取并应用到 ${applicationNames[application]}`)}</span>
               </button>
+              {windowSkin && <div className="notice">{tr("窗口贴肤会给文字叠色。关闭管理器后仍生效，右键托盘图标可移除。")}</div>}
 
               {!theme.downloaded && (
                 <button

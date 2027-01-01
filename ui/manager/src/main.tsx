@@ -25,7 +25,7 @@ import { ThemeDetailsPanel } from "./ThemeDetailsPanel";
 import { ApplicationTargets, applicationNames } from "./ApplicationTarget";
 import type { ApplicationTarget } from "./ApplicationTarget";
 import { AppearancePanel } from "./ClaudeAppearancePanel";
-import { useAppearance } from "./useClaudeAppearance";
+import { launchLabels, useAppearance } from "./useClaudeAppearance";
 import { NativeAppearanceContext } from "./NativeAppearance";
 import { LayoutGridIcon, CompassIcon, ImageIcon, SlidersIcon, PackageIcon, DownloadIcon, TrashIcon, SearchIcon, InfoIcon, XIcon, CheckIcon, RotateCcwIcon } from "./Icons";
 import dreamSkinLogo from "../../../assets/branding/dream-skin.svg?raw";
@@ -157,7 +157,9 @@ function App() {
   const [quickImport, setQuickImport] = useState({ sequence: 0, packages: false });
   const [feedback, setFeedback] = useState<UiMessage>("");
   const [toastText, setToastText] = useState("");
-  const onNotice = useCallback((value: UiMessage) => setFeedback(value), []);
+  const onNotice = useCallback((value: UiMessage, target?: ApplicationTarget) => {
+    if (!target || applicationContext.current.application === target) setFeedback(value);
+  }, []);
   const [page, setPage] = useState<Page>("console"), [error, setError] = useState<UiMessage>("");
   const [settingsFilter, setSettingsFilter] = useState("");
   const [settingsSource, setSettingsSource] = useState<"all" | "preset" | "saved">("all");
@@ -224,17 +226,21 @@ function App() {
   const dsh = useAppearance("dsh", client, hello, details, onNotice);
   const dshNext = useAppearance("dsh-next", client, hello, details, onNotice);
   const antigravity = useAppearance("antigravity", client, hello, details, onNotice);
-  const appearances = { claude, dsh, "dsh-next": dshNext, antigravity };
+  const workbuddy = useAppearance("workbuddy", client, hello, details, onNotice);
+  const workbuddyAi = useAppearance("workbuddy-ai", client, hello, details, onNotice);
+  const appearances = { claude, dsh, "dsh-next": dshNext, antigravity, workbuddy, "workbuddy-ai": workbuddyAi };
   const appearance = appearances[application === "codex" ? "claude" : application];
   const appearanceTheme = appearance.theme;
 
-  const [startupBusy, setStartupBusy] = useState({ codex: false, claude: false, dsh: false, "dsh-next": false, antigravity: false });
+  const [startupBusy, setStartupBusy] = useState({ codex: false, claude: false, dsh: false, "dsh-next": false, antigravity: false, workbuddy: false, "workbuddy-ai": false });
   const onCodexStartupBusy = useCallback((value: boolean) => setStartupBusy(previous => ({ ...previous, codex: value })), []);
   const onClaudeStartupBusy = useCallback((value: boolean) => setStartupBusy(previous => ({ ...previous, claude: value })), []);
   const onDshStartupBusy = useCallback((value: boolean) => setStartupBusy(previous => ({ ...previous, dsh: value })), []);
   const onDshNextStartupBusy = useCallback((value: boolean) => setStartupBusy(previous => ({ ...previous, "dsh-next": value })), []);
   const onAntigravityStartupBusy = useCallback((value: boolean) => setStartupBusy(previous => ({ ...previous, antigravity: value })), []);
-  const appearanceStartupBusy = { claude: onClaudeStartupBusy, dsh: onDshStartupBusy, "dsh-next": onDshNextStartupBusy, antigravity: onAntigravityStartupBusy };
+  const onWorkbuddyStartupBusy = useCallback((value: boolean) => setStartupBusy(previous => ({ ...previous, workbuddy: value })), []);
+  const onWorkbuddyAiStartupBusy = useCallback((value: boolean) => setStartupBusy(previous => ({ ...previous, "workbuddy-ai": value })), []);
+  const appearanceStartupBusy = { claude: onClaudeStartupBusy, dsh: onDshStartupBusy, "dsh-next": onDshNextStartupBusy, antigravity: onAntigravityStartupBusy, workbuddy: onWorkbuddyStartupBusy, "workbuddy-ai": onWorkbuddyAiStartupBusy };
 
   const [batchMode, setBatchMode] = useState(false);
   const [batchSelected, setBatchSelected] = useState<Map<string, BatchDeleteItem>>(() => new Map());
@@ -281,7 +287,7 @@ function App() {
   const currentlyAppliedRefs: ThemeRef[] = [];
   if (hello && !disconnected) {
     if (codexRendererApplied && snapshot?.renderer.theme) currentlyAppliedRefs.push(snapshot.renderer.theme);
-    for (const ctrl of [claude, dsh, dshNext, antigravity]) {
+    for (const ctrl of [claude, dsh, dshNext, antigravity, workbuddy, workbuddyAi]) {
       if (!ctrl.statusError && ctrl.snapshot?.connection === "connected" && !ctrl.snapshot.paused && ctrl.snapshot.renderer === "applied" && ctrl.snapshot.theme) {
         currentlyAppliedRefs.push(ctrl.snapshot.theme);
       }
@@ -405,7 +411,7 @@ function App() {
 
   useEffect(() => {
     if ((page === "settings" || page === "console") && !selected && themes.length && !loading) {
-      const active = application !== "codex" ? (!appearance.snapshot?.paused ? appearance.snapshot?.theme : null) : (snapshot?.desired.paused === false ? snapshot.desired.theme : null);
+      const active = application !== "codex" ? (application === "workbuddy" || !appearance.snapshot?.paused ? appearance.snapshot?.theme : null) : (snapshot?.desired.paused === false ? snapshot.desired.theme : null);
       const initial = themes.find(theme => theme.ref.source === active?.source && theme.ref.id === active?.id) ?? (page === "settings" ? themes[0] : undefined);
       if (initial) void choose(initial);
     }
@@ -500,7 +506,8 @@ function App() {
   async function applyTarget(theme: ThemeRef, revision: string, target: ApplicationTarget, parameters?: ThemeParameters) {
     if (!mounted.current || !connected.current) throw new UiMessageError(uiMessage("管理器连接已关闭，请重新连接；已接受的操作不会自动重试。"));
     if (target !== "codex") {
-      const result = await appearances[target].run(`${target}.apply`, { ref: theme, revision, ...(parameters ? { storedParameters: parameters } : {}) });
+      const result = await appearances[target].run(`${target}.apply`, { ref: theme, revision,
+        ...(parameters ? { storedParameters: parameters } : {}) });
       if (result.state === "failed" || result.state === "indeterminate") throw new UiMessageError(result.error ? diagnosticMessage(result.error) : uiMessage("结果待核对"));
       return result;
     }
@@ -655,8 +662,8 @@ function App() {
 
   async function controlAppearance(method: AppearanceMutationMethod) {
     if (batchBusy || restoreBusy) return;
-    const target = method.startsWith("antigravity.") ? "antigravity" : method.startsWith("dsh-next.") ? "dsh-next" : method.startsWith("dsh.") ? "dsh" : "claude", controller = appearances[target];
-    try { await controller.run(method); } catch (error) { setFeedback(message(error)); }
+    const target = method.slice(0, method.indexOf(".")) as keyof typeof appearances;
+    try { await appearances[target].run(method); } catch (error) { onNotice(message(error), target); }
   }
 
   async function controlRuntime(method: RuntimeMethod) {
@@ -1432,7 +1439,14 @@ function App() {
   const appearanceApplied = !!hello && !disconnected && !appearance.statusError && appearance.snapshot?.connection === "connected" &&
     appearance.snapshot.renderer === "applied" && !appearance.snapshot.paused;
   const runtimeLabel = disconnected ? tr("需要重新连接") : !hello ? tr("正在连接本地管理器…") : statusError || !snapshot ? tr("状态暂不可用") : !snapshot.desired.theme ? tr(snapshot.renderer.status === "removed" || snapshot.engine.health === "healthy" ? "原生面板" : health[snapshot.engine.health]) : snapshot.desired.paused ? tr("已暂停") : tr(snapshot.engine.health === "healthy" && !codexApplied ? "已连接" : health[snapshot.engine.health]);
-  const appearanceLabel = disconnected ? tr("需要重新连接") : !hello ? tr("正在连接本地管理器…") : !appearance.supported ? tr("暂不支持") : appearance.statusError || !appearance.snapshot ? tr("状态暂不可用") : application === "claude" && appearance.snapshot.connection === "awaiting-debugger" ? tr("等待开启调试") : appearance.snapshot.connection !== "connected" ? tr("未连接") : appearance.snapshot.paused ? tr("已暂停") : tr(appearance.snapshot.renderer === "applied" ? "运行中" : "已连接");
+  const appearanceLabel = disconnected ? tr("需要重新连接") : !hello ? tr("正在连接本地管理器…") : !appearance.supported ? tr("暂不支持")
+    : application === "workbuddy" && appearance.launchState === "hidden" ? tr("已隐藏到托盘")
+    : appearance.launchState ? tr(launchLabels[appearance.launchState]) : appearance.statusError || !appearance.snapshot ? tr("状态暂不可用")
+    : appearance.windowSkin && appearance.original ? tr("可用窗口贴肤")
+    : appearance.windowSkin ? tr(appearance.snapshot.paused ? "已暂停" : appearanceApplied ? "窗口贴肤中" : appearance.original ? "原生面板" : "尚未核验")
+    : (application === "workbuddy" || application === "workbuddy-ai") && appearanceApplied ? tr("页内换肤中")
+    : application === "claude" && appearance.snapshot.connection === "awaiting-debugger" ? tr("等待开启调试")
+    : appearance.snapshot.connection !== "connected" ? tr("未连接") : appearance.snapshot.paused ? tr("已暂停") : tr(appearance.snapshot.renderer === "applied" ? "运行中" : "已连接");
   const isHealthy = application === "codex" ? codexApplied : appearanceApplied;
   const isPaused = !!hello && !disconnected && (application === "codex" ? !statusError && !!snapshot?.desired.paused && !!snapshot.desired.theme : !appearance.statusError && !!appearance.snapshot?.paused && !!appearance.snapshot.theme);
 
@@ -1442,6 +1456,8 @@ function App() {
   const activeThemeId = appliedThemeRef ? `${appliedThemeRef.source}:${appliedThemeRef.id}` : "";
   const currentSkinName = !hello || disconnected
     ? tr("未连接")
+    : application !== "codex" && appearance.launchState === "checking" ? tr("正在读取…")
+    : application !== "codex" && appearance.original ? tr("原生面板")
     : (application === "codex" ? statusError || !snapshot : appearance.statusError || !appearance.snapshot)
       ? tr("状态暂不可用")
       : appliedThemeRef
@@ -1461,14 +1477,14 @@ function App() {
 
   const canRuntimeToggle = !busy && (application === "codex"
     ? !!snapshot?.desired.theme && !!hello?.capabilities.methods.includes(snapshot.desired.paused ? "skin.resume" : "skin.pause")
-    : appearance.supported && appearance.snapshot?.connection === "connected" && !!hello?.capabilities.methods.includes(`${application}.${appearance.snapshot.paused ? "resume" : "pause"}`));
+    : appearance.supported && !appearance.original && appearance.snapshot?.connection === "connected" && !!hello?.capabilities.methods.includes(`${application}.${appearance.snapshot.paused ? "resume" : "pause"}`));
 
   const runtimeUpgradeReady = application === "codex" && !!snapshot?.runtime?.upgradeRequired && !!snapshot.availability.upgrade?.allowed;
 
   return (
     <LanguageContext.Provider value={language}>
-      <NativeAppearanceContext.Provider value={{ codex: snapshot?.nativeAppearance, claude: claude.snapshot?.nativeAppearance, dsh: dsh.snapshot?.nativeAppearance, "dsh-next": dshNext.snapshot?.nativeAppearance, antigravity: antigravity.snapshot?.nativeAppearance }}>
-      <div className="app" data-ui-style={uiStyle}>
+      <NativeAppearanceContext.Provider value={{ codex: snapshot?.nativeAppearance, claude: claude.snapshot?.nativeAppearance, dsh: dsh.snapshot?.nativeAppearance, "dsh-next": dshNext.snapshot?.nativeAppearance, antigravity: antigravity.snapshot?.nativeAppearance, workbuddy: workbuddy.snapshot?.nativeAppearance, "workbuddy-ai": workbuddyAi.snapshot?.nativeAppearance }}>
+      <div className="app" data-ui-style={uiStyle} data-application={application}>
         <div className="ambient-canvas" aria-hidden="true">
           <div className="ambient-orb orb-primary" />
           <div className="ambient-orb orb-secondary" />
@@ -1558,7 +1574,7 @@ function App() {
               }
             >
               <span className="pulse-indicator" />
-              <span className="runtime-label">{applicationNames[application]} · {application === "codex" ? runtimeLabel : appearanceLabel}</span>
+              <span className="runtime-label">{tr(applicationNames[application])} · {application === "codex" ? runtimeLabel : appearanceLabel}</span>
             </button>
 
             {hello?.platform === "macos" && hello.capabilities.methods.includes("desktop.get") && (
@@ -1585,13 +1601,20 @@ function App() {
           <aside className="application-rail">
             <ApplicationTargets
               value={application}
-              onChange={setApplication}
+              onChange={target => {
+                if (target === application) return;
+                setFeedback("");
+                setToastText("");
+                setApplication(target);
+              }}
               activeStatus={{
                 codex: codexApplied,
                 claude: !!hello && !disconnected && !claude.statusError && claude.snapshot?.connection === "connected" && claude.snapshot.renderer === "applied" && !claude.snapshot.paused,
                 dsh: !!hello && !disconnected && !dsh.statusError && dsh.snapshot?.connection === "connected" && dsh.snapshot.renderer === "applied" && !dsh.snapshot.paused,
                 "dsh-next": !!hello && !disconnected && !dshNext.statusError && dshNext.snapshot?.connection === "connected" && dshNext.snapshot.renderer === "applied" && !dshNext.snapshot.paused,
                 antigravity: !!hello && !disconnected && !antigravity.statusError && antigravity.snapshot?.connection === "connected" && antigravity.snapshot.renderer === "applied" && !antigravity.snapshot.paused,
+                workbuddy: !!hello && !disconnected && !workbuddy.statusError && workbuddy.snapshot?.connection === "connected" && workbuddy.snapshot.renderer === "applied" && !workbuddy.snapshot.paused,
+                "workbuddy-ai": !!hello && !disconnected && !workbuddyAi.statusError && workbuddyAi.snapshot?.connection === "connected" && workbuddyAi.snapshot.renderer === "applied" && !workbuddyAi.snapshot.paused,
               }}
               version={hello?.versions.application}
               upgradeAvailable={runtimeUpgradeReady}
@@ -1690,6 +1713,7 @@ function App() {
                       visible={page === "import" && importMode === "media"}
                       operation={operation}
                       application={application}
+                      windowSkin={application !== "codex" && appearance.windowSkin}
                       canApply={hello.capabilities.methods.includes(application === "codex" ? "skin.apply" : `${application}.apply`)}
                       onSaveParameters={appearance.saveForTheme}
                       onSavedTheme={applyImported}
@@ -1890,11 +1914,12 @@ function App() {
                     theme={appearanceTheme}
                     selectedPreview={themes.find(theme => identity(theme) === selected) ?? null}
                     snapshot={disconnected || !hello || appearance.statusError ? null : appearance.snapshot}
+                    launchState={disconnected ? null : appearance.launchState}
                     supported={appearance.supported}
                     busy={busy || !hello}
                     draftDirty={draftDirty}
                     activeTheme={themes.find(theme => theme.ref.source === appearance.snapshot?.theme?.source && theme.ref.id === appearance.snapshot.theme.id) ?? null}
-                    visible={page === "console"}
+                    visible={page === "console" && !utility}
                     onEdit={() => goPage("settings")}
                     onApply={() => {
                       if (!busy) {
@@ -1903,9 +1928,10 @@ function App() {
                       }
                     }}
                     onOriginal={action => void original(action)}
-                    onQuickSave={appearance.save}
+                    onQuickSave={appearance.hiddenActiveTheme ? undefined : appearance.save}
                     onStartupBusy={appearanceStartupBusy[application]}
                     onControl={method => void controlAppearance(method)}
+                    onPoll={appearance.refresh}
                     onRefresh={() => { void appearance.refresh(); void load(true); }}
                   />
                 )}
@@ -1924,6 +1950,7 @@ function App() {
                   engineVersion={hello.versions.application}
                   activeThemes={currentlyAppliedRefs}
                   application={application}
+                  windowSkin={application !== "codex" && appearance.windowSkin}
                   canApply={hello.capabilities.methods.includes(application === "codex" ? "skin.apply" : `${application}.apply`)}
                   downloadUpdate={communityDownload}
                   onDelete={local => void deleteCommunity(local)}
@@ -2048,6 +2075,8 @@ function App() {
                       visible={page === "settings"}
                       busy={busy || !hello || refreshingEditor === selectionSequence.current}
                       canApply={application === "antigravity" && appearance.supported}
+                      windowSkin={appearance.windowSkin}
+                      readyToSave={!appearance.hiddenActiveTheme}
                       application={application}
                       onDirty={onDirty}
                       onNotice={onNotice}
@@ -2081,7 +2110,7 @@ function App() {
                       hello={hello}
                       info={desktopInfo}
                       onInfo={onDesktopInfo}
-                      disabled={codexBusy || batchBusy || restoreBusy || claude.busy || dsh.busy || dshNext.busy || antigravity.busy || Object.values(startupBusy).some(Boolean) || fileBusy || importBusy || updateBusy}
+                      disabled={codexBusy || batchBusy || restoreBusy || claude.busy || dsh.busy || dshNext.busy || antigravity.busy || workbuddy.busy || workbuddyAi.busy || Object.values(startupBusy).some(Boolean) || fileBusy || importBusy || updateBusy}
                       onBusy={onMaintenanceBusy}
                       onConsole={() => { setUtility(null); goPage("console"); }}
                     />
@@ -2094,7 +2123,7 @@ function App() {
                       client={client}
                       session={hello.backendSessionId}
                       checkRequest={updateCheck}
-                      disabled={codexBusy || batchBusy || restoreBusy || claude.busy || dsh.busy || dshNext.busy || antigravity.busy || Object.values(startupBusy).some(Boolean) || fileBusy || importBusy || maintenanceBusy}
+                      disabled={codexBusy || batchBusy || restoreBusy || claude.busy || dsh.busy || dshNext.busy || antigravity.busy || workbuddy.busy || workbuddyAi.busy || Object.values(startupBusy).some(Boolean) || fileBusy || importBusy || maintenanceBusy}
                       onBusy={onUpdateBusy}
                       onAvailable={onUpdateAvailable}
                     />
@@ -2115,6 +2144,7 @@ function App() {
                 onDownloadState={onCommunityDownload}
                 onNotice={onNotice}
                 canApply={true}
+                workBuddyWindow={workbuddy.windowSkin}
                 onApplyTheme={applyTarget}
                 onBusy={onImportBusy}
                 onOperation={onImportOperation}

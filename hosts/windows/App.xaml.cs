@@ -10,6 +10,12 @@ namespace DreamSkin.SharedHost
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            if (e.Args.Length == 4 && e.Args[0] == "--workbuddy-window")
+            {
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                WorkBuddyWindow.Run(this, e.Args[1], e.Args[2], e.Args[3]);
+                return;
+            }
             try
             {
                 var root = AppDomain.CurrentDomain.BaseDirectory;

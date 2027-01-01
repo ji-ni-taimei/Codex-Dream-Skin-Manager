@@ -13,9 +13,9 @@ import type { PreviewSize } from "./preview-model";
 import { previewKey, prioritizePreview, resolvePreview } from "./preview-resources";
 import type { PreviewTarget } from "./preview-resources";
 
-export function MediaPreview({ client, target, name, parameters = null, visible, thumbnail = false, refresh = 0, application = "codex" }: {
+export function MediaPreview({ client, target, name, parameters = null, visible, thumbnail = false, refresh = 0, application = "codex", windowSkin = false }: {
   client: ManagerClient; target: PreviewTarget; name: string; parameters?: ThemeParameters | null; mediaKind?: ThemeSummary["mediaKind"] | "unknown";
-  visible: boolean; thumbnail?: boolean; refresh?: number; application?: ApplicationTarget;
+  visible: boolean; thumbnail?: boolean; refresh?: number; application?: ApplicationTarget; windowSkin?: boolean;
 }) {
   const tr = useText(), msg = useMessage();
   const container = useRef<HTMLDivElement>(null);
@@ -87,31 +87,36 @@ export function MediaPreview({ client, target, name, parameters = null, visible,
     const timer = window.setTimeout(() => retry(value => value + 1), Math.max(1000, delay));
     return () => window.clearTimeout(timer);
   }, [resource, active, error, thumbnail, image.width, image.height]);
-  const params = previewParameters(parameters ?? emptyParameters, {}, systemDark), layout = previewLayout(image, viewport, params);
+  const params = previewParameters(parameters ?? emptyParameters, {}, systemDark, windowSkin), layout = previewLayout(image, viewport, params);
   const dark = params.appearance === "dark" || params.appearance === "auto" && systemDark;
   // Static Codex illustration uses the runtime's default shell/panel palette;
   // custom theme CSS and sampled wallpaper colors remain renderer-owned.
   const rgb = application !== "codex" ? dark ? "24,24,28" : "248,247,244" : dark ? "25,28,34" : "250,251,251";
-  const shellRgb = application === "codex" && dark ? "17,19,24" : rgb;
+  const shellRgb = windowSkin ? dark ? "0,0,0" : "255,255,255" : application === "codex" && dark ? "17,19,24" : rgb;
   const style = { "--preview-surface": `rgba(${rgb},${params.surfaceOpacity})`, "--preview-bubble": `rgba(${rgb},${application === "codex" || application === "antigravity" ? params.bubbleOpacity : 0})`,
     "--preview-shell": `rgba(${shellRgb},${params.shellOpacity})`,
     "--preview-codex-line": dark ? "rgba(163,170,174,.42)" : "rgba(104,113,118,.42)",
     "--preview-claude-sidebar": `rgba(${rgb},${params.surfaceOpacity! * .5})`,
     "--preview-accent": params.accent ?? (application === "antigravity" ? dark ? "#2F71E3" : "#2F75C3" : dark ? "#E9CB7B" : "#80602C") } as CSSProperties;
   const mode = application !== "codex" ? "full" : params.taskMode === "auto" ? "ambient" : params.taskMode ?? "ambient";
+  const overlay = windowSkin && !thumbnail;
+  const layers = resource && !error && <>
+    <img key={resource.resourceId} className="preview-media" src={resource.url} alt={name} draggable={false}
+        onLoad={event => { if (!complete(resource.leaseId)) return; const element = event.currentTarget; if (element.naturalWidth > 0 && element.naturalHeight > 0) setImage({ width: element.naturalWidth, height: element.naturalHeight }); else setError(uiMessage("当前素材无法获得预览尺寸。")); }}
+        onError={() => { if (complete(resource.leaseId)) setError(uiMessage("此素材暂时无法显示预览，请重试或继续查看主题信息。")); }}
+        style={thumbnail ? undefined : layout ? { width: layout.width, height: layout.height, left: layout.x, top: layout.y } : { visibility: "hidden" }} />
+    {!thumbnail && <div className="preview-shell" aria-hidden="true" />}
+  </>;
   return <div className={`media-preview preview-application-${application} ${thumbnail ? "thumbnail-preview" : "full-preview"}`}>
     <div ref={container} className={`preview media-canvas ${!thumbnail ? "with-illustration" : ""} ${dark ? "preview-dark" : "preview-light"}`}
       data-safe-area={application !== "codex" ? "none" : params.safeArea} data-task-mode={!thumbnail ? mode : "full"} style={style}>
-      {resource && !error ? <img key={resource.resourceId} className="preview-media" src={resource.url} alt={name} draggable={false}
-        onLoad={event => { if (!complete(resource.leaseId)) return; const element = event.currentTarget; if (element.naturalWidth > 0 && element.naturalHeight > 0) setImage({ width: element.naturalWidth, height: element.naturalHeight }); else setError(uiMessage("当前素材无法获得预览尺寸。")); }}
-        onError={() => { if (complete(resource.leaseId)) setError(uiMessage("此素材暂时无法显示预览，请重试或继续查看主题信息。")); }}
-        style={thumbnail ? undefined : layout ? { width: layout.width, height: layout.height, left: layout.x, top: layout.y } : { visibility: "hidden" }} /> :
+      {layers ? overlay ? <div className="preview-window-skin" style={{ opacity: .5 * Math.sqrt(params.surfaceOpacity!) }}>{layers}</div> : layers :
         <div className="placeholder" title={error ? msg(error) : undefined}><span>{error ? thumbnail ? tr("预览不可用") : msg(error) : active ? tr("正在准备预览…") : tr("等待预览")}</span>
           {error && !thumbnail && <button type="button" onClick={() => retry(value => value + 1)}>{tr("重试预览")}</button>}</div>}
-      {resource && !error && !thumbnail && <><div className="preview-shell" aria-hidden="true" /><div className="preview-workspace" aria-hidden="true">
-        <div className="preview-sidebar">{application !== "codex" && <b>{application === "claude" ? "Claude" : applicationNames[application]}</b>}<span /><span /><span /></div>
+      {layers && !thumbnail && <div className="preview-workspace" aria-hidden="true">
+        <div className="preview-sidebar">{application !== "codex" && <b>{tr(applicationNames[application])}</b>}<span /><span /><span /></div>
         <div className="preview-conversation">{application === "claude" && <span className="preview-code-label">Code</span>}{(application === "codex" || application === "claude" || application === "antigravity") && <div className="preview-bubble" />}<div className="preview-composer" /></div>
-      </div></>}
+      </div>}
     </div>
   </div>;
 }

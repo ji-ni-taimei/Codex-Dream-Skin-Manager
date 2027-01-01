@@ -13,8 +13,9 @@ export interface CommunityActionRequest { id: string; version: string; action: "
 export interface CommunityDownloadUpdate { version: string; downloaded: CommunityLocalTheme | null }
 const receiptsKey = "dreamskin.manager.community", operationKey = "dreamskin.manager.operation";
 
-export function CommunityPanel({ client, hello, busy, canApply, incoming, request, onConsume, onConsumeRequest, onBusy, onOperation, onIntent, onSaved, onDownloadState, onNotice, onApplyTheme }: {
+export function CommunityPanel({ client, hello, busy, canApply, workBuddyWindow, incoming, request, onConsume, onConsumeRequest, onBusy, onOperation, onIntent, onSaved, onDownloadState, onNotice, onApplyTheme }: {
   client: ManagerClient; hello: HelloResult; busy: boolean; canApply: boolean; incoming: (DesktopIntent & { application: ApplicationTarget }) | null; request: CommunityActionRequest | null;
+  workBuddyWindow: boolean;
   onApplyTheme(theme: ThemeRef, revision: string, application: ApplicationTarget): Promise<OperationSnapshot | AppearanceOperation>;
   onConsume(id: string): void; onConsumeRequest(id: string): void; onBusy(value: boolean): void;
   onOperation(value: OperationSnapshot): void; onIntent(id: string): void; onSaved(): void;
@@ -135,12 +136,14 @@ export function CommunityPanel({ client, hello, busy, canApply, incoming, reques
     sequence.current++; setReading(false); setLink(""); setProposal(null); setCompatibility(undefined); setNotice("");
   }
   if (!link) return null;
+  const windowSkin = linkApplication === "workbuddy" && workBuddyWindow;
   const locked = busy || running, version = /^dreamskin:\/\/apply\?version=(ver_[a-z0-9]{8,64})$/.exec(link)?.[1];
   return <ConfirmationDialog title={tr("社区主题")} onCancel={close}><section className="community-panel"><h2>{tr("社区主题")}</h2>
     {proposal && <div className="community-proposal"><h3>{proposal.metadata.name}</h3><p>{proposal.metadata.authorDisplayName} · {proposal.metadata.version}</p><p>{tr("许可")}：{proposal.metadata.license}</p></div>}
     {communityCompatibilityMessages(compatibility, hello.platform, hello.versions.application).map((value, index) => <p className="muted" key={index}>{msg(value)}</p>)}
     <p className="muted">{tr("未下载时会先下载并应用；已下载时直接应用本地副本。")}</p>
-    <div className="editor-actions"><button className="primary" disabled={locked || !canApply || !hello.capabilities.methods.includes(linkApplication === "codex" ? "skin.apply" : `${linkApplication}.apply`) || !version} onClick={() => { if (version) void action(() => install(version, "apply", linkApplication)); }}>{tr(`应用到 ${applicationNames[linkApplication]}`)}</button>
+    {windowSkin && <p className="muted">{tr("窗口贴肤会给文字叠色。关闭管理器后仍生效，右键托盘图标可移除。")}</p>}
+    <div className="editor-actions"><button className="primary" disabled={locked || !canApply || !hello.capabilities.methods.includes(linkApplication === "codex" ? "skin.apply" : `${linkApplication}.apply`) || !version} onClick={() => { if (version) void action(() => install(version, "apply", linkApplication)); }}>{tr(windowSkin ? "使用窗口贴肤（文字会叠色）" : `应用到 ${applicationNames[linkApplication]}`)}</button>
       <button disabled={locked || !version} onClick={() => { if (version) void action(() => install(version, "download", linkApplication)); }}>{tr("下载主题")}</button>
       {!running && <button disabled={locked || reading} onClick={() => void inspect()}>{tr("重新读取主题信息")}</button>}</div>
     {notice && <p className="notice" role="status">{msg(notice)}</p>}

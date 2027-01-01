@@ -974,6 +974,9 @@ small, .muted, .eyebrow {
   white-space: nowrap;
 }
 
+/* Keep the active rendering mode visible after the edition name. */
+[data-application|="workbuddy"] .runtime-label { max-width: none; }
+
 .update-badge-dot {
   width: 6px;
   height: 6px;
@@ -2272,17 +2275,17 @@ small, .muted, .eyebrow {
   border-radius: 8px 8px 2px 8px;
 }
 
-:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity).full-preview .preview-workspace {
+:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity, .preview-application-workbuddy, .preview-application-workbuddy-ai).full-preview .preview-workspace {
   grid-template-columns: 24% minmax(0, 1fr);
   border-radius: 6px;
 }
 
-:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity) .preview-sidebar {
+:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity, .preview-application-workbuddy, .preview-application-workbuddy-ai) .preview-sidebar {
   border-right: 1px solid rgba(137, 150, 166, 0.18);
   background: var(--preview-surface);
 }
 
-:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity) .preview-sidebar b {
+:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity, .preview-application-workbuddy, .preview-application-workbuddy-ai) .preview-sidebar b {
   display: block;
   margin-bottom: 12px;
   font-size: 10.5px;
@@ -2290,10 +2293,25 @@ small, .muted, .eyebrow {
   letter-spacing: 0.04em;
 }
 
-:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity) .preview-composer {
+:is(.preview-application-dsh, .preview-application-dsh-next, .preview-application-antigravity, .preview-application-workbuddy, .preview-application-workbuddy-ai) .preview-composer {
   min-height: 36px;
   border: 1px solid rgba(137, 150, 166, 0.34);
   border-radius: 8px;
+}
+
+/* The window skin blends the image and mask together over the native UI. */
+.preview-window-skin {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.media-canvas:has(> .preview-window-skin) { isolation: isolate; background: #f7f7f7; }
+.media-canvas.preview-dark:has(> .preview-window-skin) { background: #1f1f1f; }
+.preview-window-skin + .preview-workspace :is(.preview-sidebar, .preview-composer) {
+  background: rgb(128 128 128 / 6%);
+  backdrop-filter: none;
 }
 
 /* Safe-Area & Task-Mode Live Simulation */
@@ -3635,6 +3653,25 @@ span.tag-pill {
   .gallery-filters-right {
     margin-left: auto;
   }
+}
+
+/* Wrap the actions before they can overlap the theme source filters. */
+[data-application|="workbuddy"] #page-console .gallery-toolbar-row.row-primary { flex-wrap: wrap; }
+[data-application|="workbuddy"] #page-console .gallery-toolbar-left { flex-basis: auto; }
+
+/* Keep the mode choice next to the gallery down to the Windows minimum. */
+@media (min-width: 820px) and (max-width: 920px) {
+  [data-application|="workbuddy"] #page-console .content {
+    grid-template-columns: minmax(0, 1fr) 286px;
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+  [data-application|="workbuddy"] #page-console .library { height: 100%; }
+  [data-application|="workbuddy"] #page-console .inspector {
+    height: 100%;
+    overflow: hidden auto;
+  }
+  [data-application|="workbuddy"] #page-console .inspector-viewport-wrapper { max-height: 122px; }
 }
 
 @media (max-width: 920px) {

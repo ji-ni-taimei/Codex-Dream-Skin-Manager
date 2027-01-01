@@ -5,15 +5,18 @@ import claudeIcon from "./assets/claude.png";
 import dshIcon from "./assets/dsh.png";
 import dshNextIcon from "./assets/dsh-next.png";
 import antigravityIcon from "./assets/antigravity.png";
+import workbuddyIcon from "./assets/workbuddy.png";
 import { ZapIcon } from "./Icons";
 
-export type ApplicationTarget = "codex" | "claude" | "dsh" | "dsh-next" | "antigravity";
+export type ApplicationTarget = "codex" | "claude" | "dsh" | "dsh-next" | "antigravity" | "workbuddy" | "workbuddy-ai";
 export const applicationNames: Record<ApplicationTarget, string> = {
   codex: "Codex",
   claude: "Claude",
   dsh: "DSH rc",
   "dsh-next": "DSH Next",
   antigravity: "AntiGravity",
+  workbuddy: "WorkBuddy 国内版",
+  "workbuddy-ai": "WorkBuddy 国际版",
 };
 
 function ApplicationIcon({ source }: { source: string }) {
@@ -53,22 +56,24 @@ export function ApplicationTargets({
   return (
     <div className="application-targets" role="group" aria-label={tr("应用目标")}>
       <div className="agent-dock-list">
-        {(["codex", "claude", "dsh", "dsh-next", "antigravity"] as const).map(target => {
+        {(["codex", "claude", "dsh", "dsh-next", "antigravity", "workbuddy", "workbuddy-ai"] as const).map(target => {
           const isSelected = value === target;
           const isApplied = activeStatus?.[target];
+          const name = tr(applicationNames[target]);
           return (
             <button
               key={target}
               type="button"
               className={`application-target target-${target} ${isSelected ? "is-selected" : ""}`}
               aria-pressed={isSelected}
-              aria-label={applicationNames[target]}
+              aria-label={name}
               disabled={disabled}
-              title={`${applicationNames[target]}${isApplied ? ` · ${tr("当前应用已启用皮肤")}` : ""}${disabled ? ` · ${tr("请等待当前操作结束。")}` : ""}`}
+              title={`${name}${isApplied ? ` · ${tr("当前应用已启用皮肤")}` : ""}${disabled ? ` · ${tr("请等待当前操作结束。")}` : ""}`}
               onClick={() => onChange(target)}
             >
-              <ApplicationIcon source={target === "codex" ? codexIcon : target === "claude" ? claudeIcon : target === "dsh" ? dshIcon : target === "dsh-next" ? dshNextIcon : antigravityIcon} />
+              <ApplicationIcon source={target === "codex" ? codexIcon : target === "claude" ? claudeIcon : target === "dsh" ? dshIcon : target === "dsh-next" ? dshNextIcon : target === "antigravity" ? antigravityIcon : workbuddyIcon} />
               {target === "dsh" && <span className="application-variant" aria-hidden="true">rc</span>}
+              {target === "workbuddy-ai" && <span className="application-variant" aria-hidden="true">AI</span>}
               {isApplied && <span className="agent-active-dot" aria-hidden="true" />}
             </button>
           );

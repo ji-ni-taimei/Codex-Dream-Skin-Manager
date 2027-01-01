@@ -29,6 +29,7 @@ interface Props {
   sourcePicker?: ReactNode | undefined;
   readyToSave?: boolean | undefined;
   application?: ApplicationTarget | undefined;
+  windowSkin?: boolean;
   client?: ManagerClient | null | undefined;
   visible?: boolean | undefined;
 }
@@ -86,6 +87,7 @@ export function ThemeEditor({
   sourcePicker,
   readyToSave = true,
   application = "codex",
+  windowSkin = false,
   client,
   visible = true,
 }: Props) {
@@ -101,13 +103,13 @@ export function ThemeEditor({
   useEffect(() => { setPatch(previous => rebasePatch(previous, theme)); }, [theme]);
   useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty, onDirty]);
   useEffect(() => {
-    onPreview?.(previewParameters(theme.storedParameters, patch.parameters, systemDark));
+    onPreview?.(previewParameters(theme.storedParameters, patch.parameters, systemDark, windowSkin));
     return () => onPreview?.(null);
-  }, [theme, patch, onPreview, systemDark]);
+  }, [theme, patch, onPreview, systemDark, windowSkin]);
 
   const parameter = (key: keyof ThemeParameters) =>
     patch.parameters && Object.hasOwn(patch.parameters, key) ? patch.parameters[key] ?? null : theme.storedParameters[key];
-  const display = previewParameters(theme.storedParameters, patch.parameters, systemDark);
+  const display = previewParameters(theme.storedParameters, patch.parameters, systemDark, windowSkin);
   const framing = display.framingEnabled;
 
   function change(key: keyof ThemeParameters, value: ThemeParameters[keyof ThemeParameters]) {
@@ -172,7 +174,10 @@ export function ThemeEditor({
   }
 
   function rangeControl(key: keyof typeof ranges) {
-    const [label, min, max, fallback] = ranges[key], value = Number(display[key] ?? fallback);
+    const [name, lower, max, fallback] = ranges[key];
+    const intensity = windowSkin && key === "surfaceOpacity";
+    const min = intensity ? .01 : lower, value = Math.max(min, Number(display[key] ?? fallback));
+    const label = intensity ? "贴肤强度" : name;
     const coordinate = key === "positionX" || key === "positionY" || key === "zoom";
     return (
       <label className="slider-field compact-slider" key={key}>
@@ -282,11 +287,12 @@ export function ThemeEditor({
               name={patch.name ?? theme.name}
               application={application}
               parameters={display}
+              windowSkin={windowSkin}
               visible={visible}
             />
             <div className="canvas-badge-overlay">
               <span className="canvas-badge-dot" />
-              <span>{patch.name || theme.name} · {applicationNames[application]}</span>
+              <span>{patch.name || theme.name} · {tr(applicationNames[application])}</span>
             </div>
           </div>
         </div>
@@ -488,6 +494,9 @@ export function ThemeEditor({
         </fieldset>
 
         {error && <p className="field-error editor-inline-error" role="alert">{msg(error)}</p>}
+        {mode === "create" && windowSkin && (
+          <p className="muted editor-inline-error">{tr("窗口贴肤会给文字叠色。关闭管理器后仍生效，右键托盘图标可移除。")}</p>
+        )}
 
         <div className="editor-sticky-actions">
           <button
@@ -515,7 +524,7 @@ export function ThemeEditor({
               onClick={() => void save(false, true)}
             >
               <SparklesIcon className="btn-icon-sm" />
-              <span>{tr(mode === "create" ? "保存并应用" : "保存并应用")}</span>
+              <span>{tr(windowSkin ? "保存并使用窗口贴肤" : "保存并应用")}</span>
             </button>
           )}
         </div>

@@ -1,6 +1,6 @@
 param(
-  [Parameter(Mandatory = $true)][ValidateSet('inventory', 'prepare')][string]$Action,
-  [ValidateSet('dsh', 'dsh-next', 'antigravity')][string]$Target = 'dsh',
+  [Parameter(Mandatory = $true)][ValidateSet('inventory', 'prepare', 'launch-window')][string]$Action,
+  [ValidateSet('dsh', 'dsh-next', 'antigravity', 'workbuddy', 'workbuddy-ai')][string]$Target = 'dsh',
   [string]$ExpectedExecutable = '',
   [int]$ExpectedProcessId = 0,
   [string]$ExpectedStartTime = '0'
@@ -8,9 +8,31 @@ param(
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-$executableName = if ($Target -eq 'antigravity') { 'Antigravity.exe' } elseif ($Target -eq 'dsh-next') { 'DSH NEXT.exe' } else { 'DeepSeek Harness.exe' }
-$registrationPattern = if ($Target -eq 'antigravity') { '^Antigravity(?:\s+\d.*)?$' } elseif ($Target -eq 'dsh-next') { '^DSH NEXT(?:\s+\d.*)?$' } else { '^DeepSeek Harness(?:\s+\d.*)?$' }
-$label = if ($Target -eq 'antigravity') { 'AntiGravity' } elseif ($Target -eq 'dsh-next') { 'DSH Next' } else { 'DSH rc' }
+$executableName = if ($Target -eq 'antigravity') { 'Antigravity.exe' } elseif ($Target -eq 'dsh-next') { 'DSH NEXT.exe' } elseif ($Target -eq 'workbuddy') { 'WorkBuddy-app.exe' } elseif ($Target -eq 'workbuddy-ai') { 'WorkBuddyAI-app.exe' } else { 'DeepSeek Harness.exe' }
+$registrationPattern = if ($Target -eq 'antigravity') { '^Antigravity(?:\s+\d.*)?$' } elseif ($Target -eq 'dsh-next') { '^DSH NEXT(?:\s+\d.*)?$' } elseif ($Target -eq 'workbuddy') { '^WorkBuddy(?:\s+\d+(?:\.\d+)+)?$' } elseif ($Target -eq 'workbuddy-ai') { '^WorkBuddy AI(?:\s+\d+(?:\.\d+)+)?$' } else { '^DeepSeek Harness(?:\s+\d.*)?$' }
+$label = if ($Target -eq 'antigravity') { 'AntiGravity' } elseif ($Target -eq 'dsh-next') { 'DSH Next' } elseif ($Target -eq 'workbuddy') { 'WorkBuddy' } elseif ($Target -eq 'workbuddy-ai') { 'WorkBuddy AI' } else { 'DSH rc' }
+$isWorkBuddy = $Target -eq 'workbuddy' -or $Target -eq 'workbuddy-ai'
+$workBuddyLauncher = if ($Target -eq 'workbuddy') { 'WorkBuddy.exe' } elseif ($Target -eq 'workbuddy-ai') { 'WorkBuddyAI.exe' } else { '' }
+$workBuddyVersionPattern = '^[0-9]+(?:\.[0-9]+)+$'
+$uninstallKeys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')
+
+function Get-WorkBuddyInstallation($Registration) {
+  if (!$Registration.DisplayIcon -or $Registration.DisplayName -notmatch $registrationPattern) { return }
+  $icon = ($Registration.DisplayIcon.Trim() -replace ',\s*-?\d+$', '').Trim().Trim('"')
+  if ($icon -notmatch '^[A-Za-z]:\\' -or [IO.Path]::GetFileName($icon) -ine $workBuddyLauncher) { return }
+  $launcher = Get-Item -LiteralPath $icon -ErrorAction SilentlyContinue
+  if (!$launcher -or $launcher.PSIsContainer -or $launcher.VersionInfo.ProductName -ine $label) { return }
+
+  # Auto-update replaces the launcher and versions directory without updating
+  # the uninstall entry. Never pick the newest directory: it may be staged.
+  $version = $launcher.VersionInfo.FileVersion
+  if ($version -notmatch $workBuddyVersionPattern) { $version = [string]$Registration.DisplayVersion }
+  if ($version -notmatch $workBuddyVersionPattern) { return }
+  $exe = Get-Item -LiteralPath (Join-Path $launcher.DirectoryName "versions\$version\$executableName") -ErrorAction SilentlyContinue
+  if ($exe -and !$exe.PSIsContainer -and $exe.VersionInfo.ProductName -ieq $label) {
+    return [pscustomobject]@{ launcher = $launcher.FullName; executable = $exe.FullName }
+  }
+}
 
 function Get-DshInventory {
   $paths = @()
@@ -18,8 +40,13 @@ function Get-DshInventory {
     $paths += Join-Path $env:LOCALAPPDATA 'Programs\antigravity\Antigravity.exe'
     $paths += Join-Path $env:ProgramFiles 'Antigravity\Antigravity.exe'
   }
-  foreach ($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
+  foreach ($key in $uninstallKeys) {
     foreach ($registration in @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $registrationPattern })) {
+      if ($isWorkBuddy) {
+        $installation = Get-WorkBuddyInstallation $registration
+        if ($installation) { $paths += $installation.executable }
+        continue
+      }
       if ($registration.InstallLocation) { $paths += Join-Path $registration.InstallLocation $executableName }
       if ($registration.DisplayIcon) {
         $icon = ($registration.DisplayIcon -replace ',\s*-?\d+$', '').Trim('"')
@@ -40,16 +67,24 @@ function Get-DshInventory {
     if (!$process) { continue }
     $startTime = $process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString()
     if ($process.Path -ine $entry.ExecutablePath) { throw "$label process changed during discovery; retry applying the skin." }
-    $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $entry.ProcessId -ErrorAction SilentlyContinue | ForEach-Object {
-      [pscustomobject]@{ address = $_.LocalAddress; port = $_.LocalPort }
-    })
-    $applications += [pscustomobject]@{ pid = [int]$entry.ProcessId; executable = $entry.ExecutablePath; startTime = $startTime; listeners = $listeners }
+    # A normal WorkBuddy session also listens on loopback for its own services.
+    # Only look for the Inspector when the main process was started with it.
+    $listeners = @()
+    if (!$isWorkBuddy -or $entry.CommandLine -match '(?:^|\s)"?--inspect(?:=|["\s]|$)') {
+      $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $entry.ProcessId -ErrorAction SilentlyContinue | ForEach-Object {
+        [pscustomobject]@{ address = $_.LocalAddress; port = $_.LocalPort }
+      })
+    }
+    $app = [pscustomobject]@{ pid = [int]$entry.ProcessId; executable = $entry.ExecutablePath; startTime = $startTime; listeners = $listeners }
+    if ($isWorkBuddy) { $app | Add-Member -NotePropertyName windowReady -NotePropertyValue ($process.MainWindowHandle -ne [IntPtr]::Zero) }
+    $applications += $app
   }
   return [pscustomobject]@{ installations = $paths; applications = $applications }
 }
 
 function Assert-DshExpectedProcess($Inventory) {
   if (!$ExpectedExecutable -or $Inventory.installations -inotcontains $ExpectedExecutable) { throw "$label executable is not a registered installation." }
+  if ($isWorkBuddy -and -not (Get-WorkBuddyLauncher $ExpectedExecutable)) { throw "WorkBuddy launcher changed before restart for $label; restart was not attempted." }
   if ($ExpectedProcessId -eq 0) {
     if ($ExpectedStartTime -ne '0' -or $Inventory.applications.Count -ne 0) { throw "$label process changed before preparation; retry applying the skin." }
     return
@@ -130,16 +165,40 @@ public static class DreamSkinDshRestartManager {
   }
 }
 
+function Get-WorkBuddyLauncher([string]$Executable) {
+  if (!$isWorkBuddy) { return $null }
+  foreach ($key in $uninstallKeys) {
+    foreach ($registration in @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match $registrationPattern })) {
+      $installation = Get-WorkBuddyInstallation $registration
+      if ($installation -and $installation.executable -ieq $Executable) { return $installation.launcher }
+    }
+  }
+  return $null
+}
+
 function Start-DshApplication {
   $fresh = Get-DshInventory
   if ($fresh.installations -inotcontains $ExpectedExecutable -or $fresh.applications.Count -ne 0) { throw "$label installation or process changed before launch; no restart was attempted." }
-  Start-Process -FilePath $ExpectedExecutable -ArgumentList @('--inspect=127.0.0.1:0') -WorkingDirectory ([IO.Path]::GetDirectoryName($ExpectedExecutable)) -WindowStyle Normal
+  $launch = $ExpectedExecutable
+  if ($isWorkBuddy) {
+    $launch = Get-WorkBuddyLauncher $ExpectedExecutable
+    if (!$launch) { throw "$label registered launcher changed before launch; no restart was attempted." }
+  }
+  if ($Action -eq 'launch-window') {
+    Start-Process -FilePath $launch -WorkingDirectory ([IO.Path]::GetDirectoryName($launch)) -WindowStyle Normal
+  } else {
+    Start-Process -FilePath $launch -ArgumentList @('--inspect=127.0.0.1:0') -WorkingDirectory ([IO.Path]::GetDirectoryName($launch)) -WindowStyle Normal
+  }
 }
 
 $inventory = Get-DshInventory
-if ($Action -eq 'prepare') {
+if ($Action -eq 'launch-window' -and (!$isWorkBuddy -or $ExpectedProcessId -ne 0)) { throw 'Invalid WorkBuddy launch request.' }
+if ($Action -ne 'inventory') {
   Assert-DshExpectedProcess $inventory
-  if ($ExpectedProcessId -ne 0) { Stop-DshMainProcess }
+  if ($ExpectedProcessId -ne 0) {
+    if ($isWorkBuddy) { throw "Save your work, quit $label from the system tray, then apply the skin again." }
+    Stop-DshMainProcess
+  }
   Start-DshApplication
   $inventory = Get-DshInventory
 }

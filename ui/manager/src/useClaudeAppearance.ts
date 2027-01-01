@@ -6,6 +6,16 @@ import { diagnosticMessage, errorMessage, joinMessages, uiMessage, UiMessageErro
 import type { UiMessage } from "./ui-message";
 import { emptyParameters, previewParameters } from "./preview-model";
 
+export const launchLabels = {
+  checking: "正在检测客户端…",
+  connecting: "正在连接…",
+  exitRequired: "请从托盘退出",
+  missing: "请检查安装",
+  hidden: "请打开主窗口",
+  idle: "应用时启动",
+} as const;
+export type LaunchState = keyof typeof launchLabels | null;
+
 const identity = (theme: { ref: ThemeRef; revision: string }) => `${theme.ref.source}:${theme.ref.id}:${theme.revision}`;
 export const appearanceParametersOnly = (parameters: Partial<ThemeParameters>, target: AppearanceTarget): Partial<AppearanceParameters> => {
   const result: Partial<AppearanceParameters> = {};
@@ -18,7 +28,8 @@ export const appearanceParametersOnly = (parameters: Partial<ThemeParameters>, t
   return result;
 };
 
-export function useAppearance(target: AppearanceTarget, client: ManagerClient | null, hello: HelloResult | null, details: ThemeDetails | null, onNotice: (value: UiMessage) => void) {
+export function useAppearance(target: AppearanceTarget, client: ManagerClient | null, hello: HelloResult | null, details: ThemeDetails | null, report: (value: UiMessage, target: AppearanceTarget) => void) {
+  const onNotice = useCallback((value: UiMessage) => report(value, target), [report, target]);
   const storageKey = `dreamskin.manager.${target}.operation`;
   const statusSupported = !!hello?.capabilities.methods.includes(`${target}.status`);
   const supported = !!hello?.capabilities.methods.includes(`${target}.apply`);
@@ -28,7 +39,7 @@ export function useAppearance(target: AppearanceTarget, client: ManagerClient | 
   const [operation, setOperation] = useState<AppearanceOperation | null>(null);
   const [operationId, setOperationId] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<UiMessage>("");
-  const [submitting, setSubmitting] = useState(false), [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState<AppearanceOperation["method"] | null>(null), [saving, setSaving] = useState(false);
   const [operationRead, setOperationRead] = useState(0), [parametersRead, setParametersRead] = useState(0);
   const [saved, setSaved] = useState<{ ref: ThemeRef; parameters: Partial<AppearanceParameters> } | null>(null);
   const [parametersError, setParametersError] = useState<UiMessage>("");
@@ -117,15 +128,20 @@ export function useAppearance(target: AppearanceTarget, client: ManagerClient | 
     if (mutating.current) throw new UiMessageError(uiMessage("请等待当前操作结束。"));
     const id = `${hello.backendSessionId}:${crypto.randomUUID()}`;
     statusEpoch.current++; mutating.current = true;
-    setSubmitting(true); setOperationError("");
+    setSubmitting(method); setOperationError("");
     let submitted = false;
+    let refreshFailed = false;
     try {
       sessionStorage.setItem(storageKey, id); setOperation(null); setOperationId(null); submitted = true;
       const value = method === `${target}.apply` && selectedTheme
-        ? await client.call(`${target}.apply`, { operationId: id, theme: selectedTheme.ref, expectedRevision: selectedTheme.revision, ...(selectedTheme.storedParameters ? { parameters: appearanceParametersOnly(selectedTheme.storedParameters, target) } : {}) })
+        ? await client.call(`${target}.apply`, { operationId: id, theme: selectedTheme.ref, expectedRevision: selectedTheme.revision,
+          ...(selectedTheme.storedParameters ? { parameters: appearanceParametersOnly(selectedTheme.storedParameters, target) } : {}) })
         : method === `${target}.apply` ? null : await client.call(method, { operationId: id });
       if (!value) throw new UiMessageError(uiMessage("选择主题"));
       setOperation(value); setSnapshot(value.snapshot); setStatusError("");
+      // A rejected launch can leave a normal client running. A failure receipt
+      // retains the previous theme but cannot establish the new client's mode.
+      refreshFailed = (target === "workbuddy" || target === "workbuddy-ai") && value.state === "failed";
       if (value.state === "succeeded" || value.state === "failed") { submitted = false; sessionStorage.removeItem(storageKey); }
       return value;
     } catch (error) {
@@ -136,8 +152,8 @@ export function useAppearance(target: AppearanceTarget, client: ManagerClient | 
     } finally {
       statusEpoch.current++; mutating.current = false;
       if (submitted) setOperationId(id);
-      setSubmitting(false);
-      if (submitted) {
+      setSubmitting(null);
+      if (submitted || refreshFailed) {
         const pendingStatus = statusJob.current;
         if (pendingStatus) void pendingStatus.then(() => refresh());
         else void refresh();
@@ -161,8 +177,21 @@ export function useAppearance(target: AppearanceTarget, client: ManagerClient | 
       onNotice(uiMessage(`${applicationNames[target]} 参数已保存。`));
     } finally { statusEpoch.current++; mutating.current = false; setSaving(false); }
   };
-  return { supported, snapshot, statusError, operation, operationError, parametersError, theme, parametersReady,
-    busy: submitting || saving || !operationError && (operation?.state === "running" || !!operationId && !operation),
+  const workBuddy = target === "workbuddy" || target === "workbuddy-ai";
+  const windowSkin = !!snapshot?.diagnostics.some(item => item.code.endsWith("_WINDOW_SKIN"));
+  const launchState: LaunchState = !workBuddy || !supported || hello?.platform !== "windows" ? null
+    : snapshot?.diagnostics.some(item => item.code.endsWith("_WINDOW_REQUIRED")) ? "hidden"
+    : snapshot?.connection === "connected" ? null
+    : submitting && /\.(apply|resume|reset)$/.test(submitting) ? "connecting"
+    : !snapshot && !statusError ? "checking"
+    : snapshot?.diagnostics.some(item => item.code.endsWith("_EXIT_REQUIRED")) ? "exitRequired"
+    : snapshot?.diagnostics.some(item => item.code.endsWith("_INSTALLATION_REQUIRED")) ? "missing"
+    : snapshot?.diagnostics.some(item => item.code.endsWith("_NOT_RUNNING")) ? "idle" : null;
+  const original = workBuddy && snapshot?.connection === "connected" && snapshot.renderer === "removed" && !snapshot.paused;
+  const hiddenActiveTheme = launchState === "hidden" && !!snapshot?.theme && !snapshot.paused &&
+    snapshot.theme.source === details?.ref.source && snapshot.theme.id === details.ref.id;
+  return { supported, snapshot, statusError, launchState, windowSkin, original, hiddenActiveTheme, operation, operationError, parametersError, theme, parametersReady,
+    busy: !!submitting || saving || !operationError && (operation?.state === "running" || !!operationId && !operation),
     refresh, refreshParameters, run, saveForTheme, save: async (parameters: Partial<ThemeParameters>) => {
       if (!details) throw new UiMessageError(uiMessage("选择主题"));
       await saveForTheme(details, parameters);

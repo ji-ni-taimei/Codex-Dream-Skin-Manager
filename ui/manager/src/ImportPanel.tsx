@@ -19,6 +19,7 @@ export function ImportPanel({
   canApply,
   operation,
   application,
+  windowSkin = false,
   onSaveParameters,
   onSavedTheme,
   onDraftDirty,
@@ -35,6 +36,7 @@ export function ImportPanel({
   canApply: boolean;
   operation: OperationSnapshot | null;
   application: ApplicationTarget;
+  windowSkin?: boolean;
   onSaveParameters(theme: { ref: ThemeRef; revision: string }, parameters: ThemeParameters): Promise<void>;
   onSavedTheme(result: OperationSnapshot, application: ApplicationTarget, parameters: ThemeParameters, applyAfter: boolean): Promise<void>;
   onDraftDirty(value: boolean): void;
@@ -228,6 +230,7 @@ export function ImportPanel({
         key={`${application}:${source?.handle ?? "empty"}`}
         mode="create"
         application={application}
+        windowSkin={windowSkin}
         theme={theme}
         busy={busy || running}
         canApply={canApply}
@@ -252,6 +255,7 @@ export function ImportPanel({
                 target={{ kind: "source", handle: source.handle }}
                 name={source.name}
                 application={application}
+                windowSkin={windowSkin}
                 parameters={draft ?? theme.previewParameters}
                 mediaKind={theme.mediaKind}
                 visible={visible}

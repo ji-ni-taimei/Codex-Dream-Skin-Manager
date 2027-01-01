@@ -54,7 +54,9 @@ try {
     () => defaultRuntimeTheme(root), mediaMetadataInspector(root, platform.name),
     manager ? (platform.name === "windows" ? new WindowsDshRuntime(root) : new MacAppearanceRuntime(root, "dsh")) : undefined,
     manager ? (platform.name === "windows" ? new WindowsDshRuntime(root, "dsh-next") : new MacAppearanceRuntime(root, "dsh-next")) : undefined,
-    manager ? (platform.name === "windows" ? new WindowsDshRuntime(root, "antigravity") : new MacAppearanceRuntime(root, "antigravity")) : undefined);
+    manager ? (platform.name === "windows" ? new WindowsDshRuntime(root, "antigravity") : new MacAppearanceRuntime(root, "antigravity")) : undefined,
+    manager ? (platform.name === "windows" ? new WindowsDshRuntime(root, "workbuddy") : new MacAppearanceRuntime(root, "workbuddy")) : undefined,
+    manager ? (platform.name === "windows" ? new WindowsDshRuntime(root, "workbuddy-ai") : new MacAppearanceRuntime(root, "workbuddy-ai")) : undefined);
   // Stop input first; serve finishes its current request before close drains jobs.
   const shutdown = () => { service.stopAccepting(); process.stdin.destroy(); };
   process.stdout.on("error", shutdown);

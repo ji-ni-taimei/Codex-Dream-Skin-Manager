@@ -6,7 +6,7 @@ import { ContractError } from "../../contracts/manager.mjs";
 import { ElectronAppearanceRuntime, type Application, type Target } from "../electron-appearance.mjs";
 
 const run = promisify(execFile);
-const names = { claude: "Claude", dsh: "DeepSeek Harness", "dsh-next": "DSH NEXT", antigravity: "Antigravity" };
+const names = { claude: "Claude", dsh: "DeepSeek Harness", "dsh-next": "DSH NEXT", antigravity: "Antigravity", workbuddy: "WorkBuddy", "workbuddy-ai": "WorkBuddy AI" };
 
 // NSWorkspace identifies the GUI process even when Electron starts workers
 // using the same executable. A quit request is addressed to that exact instance.
