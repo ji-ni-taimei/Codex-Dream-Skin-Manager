@@ -14,8 +14,13 @@ on:
         description: 'Leave blank for validation only. To publish an existing tag from main, enter its full commit SHA.'
         required: false
         type: string
+      build_run_id:
+        description: 'Optional for publishing only. Reuse a successful Release build of the exact tag commit from main.'
+        required: false
+        type: string
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
@@ -44,7 +49,9 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           PUBLISH_COMMIT: ${{ inputs.publish_commit }}
+          BUILD_RUN: ${{ inputs.build_run_id }}
         run: |
+          if ($env:BUILD_RUN -and !$env:PUBLISH_COMMIT) { throw 'Artifact reuse requires a verified publish commit.' }
           $tag = $env:RELEASE_TAG
           if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
             throw "Release tag must use vMAJOR.MINOR.PATCH: $tag"
@@ -118,6 +125,7 @@ jobs:
           node tools/sign-update-manifest.mjs --check-key
 
   windows:
+    if: inputs.build_run_id == ''
     needs: validate
     runs-on: windows-latest
     timeout-minutes: 30
@@ -182,6 +190,7 @@ jobs:
           retention-days: 30
 
   macos:
+    if: inputs.build_run_id == ''
     needs: validate
     strategy:
       fail-fast: false
@@ -252,7 +261,11 @@ jobs:
         run: rm -f "$RUNNER_TEMP/gui-signing-key.pem"
 
   publish:
-    if: github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.publish_commit != '')
+    if: >-
+      needs.validate.result == 'success' && !cancelled() &&
+      (github.event_name == 'push' || (github.ref == 'refs/heads/main' && inputs.publish_commit != '')) &&
+      ((inputs.build_run_id == '' && needs.windows.result == 'success' && needs.macos.result == 'success') ||
+       (inputs.build_run_id != '' && needs.windows.result == 'skipped' && needs.macos.result == 'skipped'))
     needs: [validate, windows, macos]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -263,9 +276,29 @@ jobs:
         with:
           ref: ${{ needs.validate.outputs.commit }}
 
+      - name: Verify previous build before reusing its artifacts
+        if: inputs.build_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.build_run_id }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e --arg commit "$COMMIT" --arg repo "$GITHUB_REPOSITORY" '
+              .head_repository.full_name == $repo and .head_branch == "main" and .head_sha == $commit and
+              .path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and
+              .conclusion == "success" and .run_attempt == 1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/artifacts" |
+            jq -e '.total_count == 3 and all(.artifacts[]; .expired == false) and
+              ([.artifacts[].name] | sort) == ["release-macos-arm64", "release-macos-x64", "release-windows"]'
+
       - name: Download release assets
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
+          github-token: ${{ inputs.build_run_id && github.token || '' }}
+          run-id: ${{ inputs.build_run_id || github.run_id }}
           pattern: release-*
           path: dist
           merge-multiple: true
