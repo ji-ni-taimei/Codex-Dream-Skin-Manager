@@ -6,13 +6,13 @@
 
 macOS 普通 DMG 未配置独立 GUI 签名通道时，原生管理器的手动和后台检查均复用此静态清单入口，并按内置 `macos/VERSION` 比较版本。用户确认后仅打开发布页下载 DMG。已配置的 `gui-v*` 签名通道继续使用其独立更新机制，不因签名通道检查失败而回退到本通道。
 
-固定入口：
+本仓库从 v3.5.2 起使用以下固定入口。
 
 ```text
-https://github.com/xxloocee/Codex-Dream-Skin-Manager/releases/latest/download/update.json
+https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/latest/download/update.json
 ```
 
-仓库现已更名为 [xxloocee/Dream-Skin](https://github.com/xxloocee/Dream-Skin)，公开文档与安装器支持链接使用新地址。上面的旧地址保留为更新协议身份：已安装客户端精确检查签名清单中的旧仓库 URL，网络层经 GitHub 重定向访问新仓库。`tools/create-update-manifest.py` 继续生成旧地址，两个 macOS 发布工作流也固定旧 `channel.repository`，避免旧版拒绝安装。不要在旧地址重新创建仓库，否则会破坏重定向；不要单独替换更新常量或签名清单 URL。公钥、签名/hash 校验及兼容附件名保持不变。
+本分支使用自己的 Ed25519 公钥和发布仓库。Windows 与 macOS 的更新检查、两条 macOS 发布工作流和清单生成器都指向 `ji-ni-taimei/Codex-Dream-Skin-Manager`。上游客户端仍使用上游的仓库地址和公钥。从上游切换到本分支时，请先手动安装本分支的发行包，之后可在应用中检查本分支的更新。
 
 ## macOS 签名更新的代理
 
@@ -58,13 +58,13 @@ Windows 包内 `updater/public-key.pem` 来自源码中的 `packaging/update-pub
 
 ### Fork 发布配置
 
-源码内置的是上游公钥，fork 不改就无法发布（Release 工作流会因密钥不匹配直接失败）：
+本仓库已配置独立的更新公钥和仓库地址。再次 Fork 并独立发布时，需为新仓库完成以下配置。
 
 1. 生成自己的 Ed25519 密钥：`openssl genpkey -algorithm ed25519 -out update-private.pem`，私钥妥善保管，不要提交。
 2. 导出公钥覆盖 `packaging/update-public-key.pem`：`openssl pkey -in update-private.pem -pubout -out packaging/update-public-key.pem`，并提交。
 3. 在 fork 仓库 Settings → Secrets 中配置 `DREAMSKIN_GUI_SIGNING_KEY`，值为私钥 PEM 全文。
 4. 本地可用 `DREAMSKIN_GUI_SIGNING_KEY_FILE=update-private.pem node tools/sign-update-manifest.mjs --check-key` 确认私钥与固定公钥匹配。
-5. 上述步骤只配置签名信任根。Fork 还须将 `platforms/updates.mts`、`windows/scripts/check-update.ps1`、`tools/create-update-manifest.py` 以及手动检查入口 `macos/scripts/check-update-macos.sh` 中的仓库地址改为自己的仓库；这些入口目前不会自动读取 `GITHUB_REPOSITORY`。同时修改 `.github/workflows/release.yml` 和 `.github/workflows/macos-gui-release.yml` 的 `DREAMSKIN_UPDATE_REPOSITORY`，两处上游为兼容旧客户端固定了旧仓库身份。否则客户端仍请求上游清单，并因公钥不同而拒绝更新。
+5. 上述步骤只配置签名信任根。Fork 还须将 `platforms/updates.mts`、`windows/scripts/check-update.ps1`、`tools/create-update-manifest.py` 以及手动检查入口 `macos/scripts/check-update-macos.sh` 中的仓库地址改为自己的仓库；这些入口目前不会自动读取 `GITHUB_REPOSITORY`。同时修改 `.github/workflows/release.yml` 和 `.github/workflows/macos-gui-release.yml` 的 `DREAMSKIN_UPDATE_REPOSITORY`，并同步修改两端测试中的预期地址。仓库地址和公钥必须与实际签名清单一致。
 
 首个带签名清单的版本需要用户手动安装一次；之后才走验签更新。
 

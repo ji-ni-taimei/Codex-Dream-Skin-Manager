@@ -8,8 +8,8 @@ param(
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
-# Stable signed-update identity; GitHub redirects transport to xxloocee/Dream-Skin.
-$script:DreamSkinRepository = 'xxloocee/Codex-Dream-Skin-Manager'
+# Keep the fork's signed update URLs in sync with tools/create-update-manifest.py.
+$script:DreamSkinRepository = 'ji-ni-taimei/Codex-Dream-Skin-Manager'
 $script:DreamSkinUpdateManifestUrl = "https://github.com/$script:DreamSkinRepository/releases/latest/download/update.json"
 $script:DreamSkinReleasePage = "https://github.com/$script:DreamSkinRepository/releases/latest"
 $script:DreamSkinMaximumChecksumBytes = 1MB

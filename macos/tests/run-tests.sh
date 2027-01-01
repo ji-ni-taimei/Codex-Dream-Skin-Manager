@@ -69,7 +69,7 @@ UPDATE_JSON="$({
   const value = JSON.parse(process.argv[1]);
   if (value.currentVersion !== `v${process.argv[2].trim()}` || value.latestVersion !== "v9.8.7") process.exit(1);
   if (!value.updateAvailable) process.exit(1);
-  if (value.releaseUrl !== "https://github.com/xxloocee/Codex-Dream-Skin-Manager/releases/latest") process.exit(1);
+  if (value.releaseUrl !== "https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/latest") process.exit(1);
 ' "$UPDATE_JSON" "$(cat "$ROOT/VERSION")"
 if ! /usr/bin/grep -F -q 'DEPLOY_PREVIOUS' "$ROOT/scripts/install-dream-skin-macos.sh" ||
    ! /usr/bin/grep -F -q 'rollback_deployed_project' "$ROOT/scripts/install-dream-skin-macos.sh"; then
