@@ -42,16 +42,18 @@ Dream Skin 拥有现代化的可视化控制台，内置多套界面风格，支
 
 ## 下载与安装
 
-**当前版本 `v3.5.2`** · [下载与更新说明](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/tag/v3.5.2) · [查看全部版本](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases)
+**当前版本 `v3.5.3`** · [下载与更新说明](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/tag/v3.5.3) · [查看全部版本](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases)
 
-本版基于 [上游 Dream Skin v3.5.1](https://github.com/xxloocee/Dream-Skin/releases/tag/v3.5.1)，新增 [WorkBuddy 国内版和国际版支持](#平台与客户端支持)。本仓库使用独立的更新地址和签名密钥。从上游切换时，请先退出旧管理器，手动下载安装一次。之后可在管理器内检查本仓库的更新。
+本版在「控制台」和「主题设置」的「我的」右侧新增 **「社区已下载」**，方便查找已保存到本机的社区主题。
+
+本仓库使用独立的更新地址和签名密钥。从上游切换时，请先退出旧管理器，手动下载安装一次。之后可在管理器内检查本仓库的更新。
 
 | 平台 | 版本类型 | 系统要求 | 安装包文件 |
 | --- | --- | --- | --- |
-| **Windows** | 安装版 (Setup) | Windows 10/11 x64 | [`DreamSkin-v3.5.2-windows-x64-setup.exe`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.2/DreamSkin-v3.5.2-windows-x64-setup.exe) |
-| **Windows** | 便携版 (Portable) | Windows 10/11 x64 | [`DreamSkin-v3.5.2-windows-x64-portable.zip`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.2/DreamSkin-v3.5.2-windows-x64-portable.zip) |
-| **macOS** | Intel 芯片 | macOS 13+ | [`DreamSkin-v3.5.2-macos-x64.dmg`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.2/DreamSkin-v3.5.2-macos-x64.dmg) |
-| **macOS** | Apple Silicon | macOS 13+ | [`DreamSkin-v3.5.2-macos-arm64.dmg`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.2/DreamSkin-v3.5.2-macos-arm64.dmg) |
+| **Windows** | 安装版 (Setup) | Windows 10/11 x64 | [`DreamSkin-v3.5.3-windows-x64-setup.exe`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.3/DreamSkin-v3.5.3-windows-x64-setup.exe) |
+| **Windows** | 便携版 (Portable) | Windows 10/11 x64 | [`DreamSkin-v3.5.3-windows-x64-portable.zip`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.3/DreamSkin-v3.5.3-windows-x64-portable.zip) |
+| **macOS** | Intel 芯片 | macOS 13+ | [`DreamSkin-v3.5.3-macos-x64.dmg`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.3/DreamSkin-v3.5.3-macos-x64.dmg) |
+| **macOS** | Apple Silicon | macOS 13+ | [`DreamSkin-v3.5.3-macos-arm64.dmg`](https://github.com/ji-ni-taimei/Codex-Dream-Skin-Manager/releases/download/v3.5.3/DreamSkin-v3.5.3-macos-arm64.dmg) |
 
 - 运行前请先安装要换肤的客户端。
 - **开箱即用**：安装包已内置运行环境，无需额外部署 Node.js。
