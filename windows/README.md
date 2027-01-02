@@ -16,7 +16,7 @@ Dream Skin 品牌迁移保留原安装目录和用户数据。安装器覆盖升
 
 常规操作均通过共享页面完成；后端断线可点击“重新连接”。
 
-Windows 3.3.2 的本地构建、安装包和便携包已完成，尚未正式发布；测试结果与尚未完成的实机验收见 [品牌迁移验证记录](../docs/brand-migration-validation.md)。
+[下载 Windows 安装版和便携版](https://github.com/xxloocee/Dream-Skin/releases/latest)。历史版本的迁移测试见[品牌迁移验证记录](../docs/brand-migration-validation.md)。
 
 ## WorkBuddy 换肤
 
