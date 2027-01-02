@@ -139,12 +139,19 @@ try {
     assert.equal(calls.length, 1, "Opacity parameters and shell readback must run in one synchronous renderer evaluation");
     assert.ok(calls[0].includes("updateVideoOpacity"));
     assert.equal(calls.includes(loaded.payload), false);
-    let rejectedCalls = 0;
+    const fallbackCalls = [];
     await assert.rejects(applyLoadedToSession({ ...session,
-      async evaluate() { rejectedCalls += 1; return false; },
-      async send() { throw new Error("full-apply fallback requested"); },
+      async evaluate(expression) { fallbackCalls.push(expression); return false; },
+      async send(method, params) {
+        fallbackCalls.push(method);
+        assert.match(params.expression, /installVideoDecodeProbe/);
+        throw new Error("full-apply fallback requested");
+      },
     }, loaded, { opacityOnly: true }), /full-apply fallback requested/);
-    assert.equal(rejectedCalls, 1, "An incompatible in-place update must fall back to a full apply in the same session");
+    assert.equal(fallbackCalls.length, 3, "Expect one opacity attempt, a decode probe and its cleanup");
+    assert.equal(fallbackCalls[0], calls[0], "Try the same in-place update once before falling back");
+    assert.equal(fallbackCalls[1], "Runtime.evaluate", "Start the full apply in the same session");
+    assert.match(fallbackCalls[2], /\?\.cleanup\(\)$/, "A failed decode probe must still be cleaned up");
     let revisionSequence = 1;
     const shellPayload = value => ({ ...loaded, revision: (revisionSequence++).toString(16).padStart(20, "0"),
       theme: { ...loaded.theme, art: { ...loaded.theme.art,
