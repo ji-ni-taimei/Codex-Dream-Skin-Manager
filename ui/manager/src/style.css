@@ -2390,12 +2390,14 @@ small, .muted, .eyebrow {
 
 .selector-source-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, 1fr) max-content;
   width: 100%;
 }
 
 .selector-source-tabs .source-chip {
   justify-content: center;
+  padding-inline: 4px;
+  white-space: nowrap;
 }
 
 .theme-selector-list {
@@ -3656,8 +3658,8 @@ span.tag-pill {
 }
 
 /* Wrap the actions before they can overlap the theme source filters. */
-[data-application|="workbuddy"] #page-console .gallery-toolbar-row.row-primary { flex-wrap: wrap; }
-[data-application|="workbuddy"] #page-console .gallery-toolbar-left { flex-basis: auto; }
+#page-console .gallery-toolbar-row.row-primary { flex-wrap: wrap; }
+#page-console .gallery-toolbar-left { flex-basis: auto; flex-wrap: wrap; }
 
 /* Keep the mode choice next to the gallery down to the Windows minimum. */
 @media (min-width: 820px) and (max-width: 920px) {

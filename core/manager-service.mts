@@ -39,7 +39,8 @@ import type { AppearanceMediaInspector, AppearanceRuntimePort } from "./ports/cl
 
 function summary(theme: ThemeDetails): ThemeSummary {
   const { ref, name, storageCategory, displayCategories, tags, mediaKind, catalogOrder, addedAt, modifiedAt, revision } = theme;
-  return { ref, name, storageCategory, displayCategories, tags, mediaKind, catalogOrder, addedAt, modifiedAt, revision };
+  return { ref, ...(theme.communityVersion ? { communityVersion: theme.communityVersion } : {}),
+    name, storageCategory, displayCategories, tags, mediaKind, catalogOrder, addedAt, modifiedAt, revision };
 }
 export class ManagerService {
   readonly sessionId = randomUUID();
@@ -571,7 +572,6 @@ export class ManagerService {
     const summaries = new Map<string, { stamp: string; summary: ThemeSummary }>();
     const warnings = [...inventory.warnings];
     for (const local of inventory.themes) {
-      if (communityOrigin(local.config.managerCommunity)) continue;
       try {
         const key = `${local.ref.source}:${local.ref.id}`, stamp = await themeListStamp(local);
         const cached = this.listSummaries.get(key);

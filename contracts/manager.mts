@@ -86,6 +86,7 @@ export type ClaudeMutationMethod = AppearanceMutationMethod<"claude">;
 export type ClaudeOperation = AppearanceOperation<"claude">;
 export interface ThemeSummary {
   ref: ThemeRef;
+  communityVersion?: string;
   name: string;
   storageCategory: string;
   displayCategories: string[];

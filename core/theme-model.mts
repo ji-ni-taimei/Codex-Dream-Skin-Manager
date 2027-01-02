@@ -1,6 +1,7 @@
 import path from "node:path";
 import { boundedText, ContractError, record } from "../contracts/manager.mjs";
 import type { ThemeDetails, ThemeParameters } from "../contracts/manager.mjs";
+import { communityOrigin } from "./community-origin.mjs";
 import { fileBytes, fileStamp, MAX_MEDIA_BYTES, optionalBytes, sha256 } from "./local-files.mjs";
 import type { LocalTheme, RevisionFile } from "./ports/platform.mjs";
 
@@ -124,7 +125,9 @@ export async function readThemeContent(local: LocalTheme): Promise<{ details: Th
       throw new ContractError("THEME_CHANGED", "The theme dependency set changed during reading.", true);
     }
   }
+  const origin = local.ref.source === "saved" && communityOrigin(config.managerCommunity);
   return { media, css, details: {
+    ...(origin ? { communityVersion: origin.version } : {}),
     ref: local.ref, name: config.name, storageCategory: category, displayCategories: displayCategories(category, tags, extension), tags,
     mediaKind: extension === ".mp4" ? "video" : [".gif", ".apng"].includes(extension) ? "animatedImage" : "image",
     catalogOrder: local.catalogOrder, addedAt: null, modifiedAt: local.modifiedAt,

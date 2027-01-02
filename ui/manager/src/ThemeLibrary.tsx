@@ -22,6 +22,30 @@ const categories: Record<string, string> = {
 const identity = (theme: ThemeSummary) => `${theme.ref.source}:${theme.ref.id}`;
 const modified = (theme: ThemeSummary) => { const time = Date.parse(theme.modifiedAt ?? ""); return Number.isFinite(time) ? time : -Infinity; };
 
+const sourceLabels = { all: "全部", preset: "内置", saved: "我的", community: "社区已下载" } as const;
+export type ThemeGroup = keyof typeof sourceLabels;
+export function themeGroup(theme: Pick<ThemeSummary, "ref" | "communityVersion">) {
+  return theme.communityVersion ? "community" : theme.ref.source;
+}
+export function themeGroupLabel(theme: Pick<ThemeSummary, "ref" | "communityVersion">) {
+  return sourceLabels[themeGroup(theme)];
+}
+export function ThemeSourceTabs({ value, onChange, className = "" }: {
+  value: ThemeGroup; onChange(value: ThemeGroup): void; className?: string;
+}) {
+  const tr = useText();
+  return (
+    <div className={`source-segmented ${className}`} role="group" aria-label={tr("主题来源")}>
+      {(Object.keys(sourceLabels) as ThemeGroup[]).map(id => (
+        <button key={id} type="button" className={`source-chip ${value === id ? "active" : ""}`}
+          aria-pressed={value === id} onClick={() => onChange(id)}>
+          {tr(sourceLabels[id])}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ThemeLibrary({
   client,
   platform,
@@ -57,13 +81,13 @@ export function ThemeLibrary({
   const language = useContext(LanguageContext);
   const batchMode = batchSelected !== undefined;
   const [query, setQuery] = useState(""), [category, setCategory] = useState("all");
-  const [source, setSource] = useState("all"), [kind, setKind] = useState("all"), [sort, setSort] = useState("catalog");
+  const [source, setSource] = useState<ThemeGroup>("all"), [kind, setKind] = useState("all"), [sort, setSort] = useState("catalog");
   const filtered = !!query || category !== "all" || source !== "all" || kind !== "all" || sort !== "catalog";
 
   const visible = useMemo(() => {
     const values = themes.filter(theme =>
       (category === "all" || theme.displayCategories.includes(category)) &&
-      (source === "all" || theme.ref.source === source) &&
+      (source === "all" || themeGroup(theme) === source) &&
       (kind === "all" || (kind === "static" ? theme.mediaKind === "image" : theme.mediaKind !== "image")) &&
       `${theme.name} ${theme.tags.join(" ")}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
     );
@@ -103,19 +127,7 @@ export function ThemeLibrary({
               )}
             </div>
 
-            <div className="source-segmented" role="group" aria-label={tr("主题来源")}>
-              {([["all", "全部"], ["preset", "内置"], ["saved", "我的"]] as const).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`source-chip ${source === id ? "active" : ""}`}
-                  aria-pressed={source === id}
-                  onClick={() => setSource(id)}
-                >
-                  {tr(label)}
-                </button>
-              ))}
-            </div>
+            <ThemeSourceTabs value={source} onChange={setSource} />
           </div>
 
           <div className="gallery-actions-wrap">
@@ -239,7 +251,7 @@ export function ThemeLibrary({
                       <span className={`theme-status-indicator ${isInUse ? "active" : isSelected ? "selected" : ""}`} />
                       <span className="theme-card-name" title={theme.name}>{theme.name}</span>
                     </span>
-                    <span className="theme-card-source">{theme.ref.source === "preset" ? tr("内置") : tr("我的")}</span>
+                    <span className="theme-card-source">{tr(themeGroupLabel(theme))}</span>
                   </div>
                   {(theme.displayCategories.length > 0 || theme.tags.length > 0) && (
                     <div className="theme-card-tags">

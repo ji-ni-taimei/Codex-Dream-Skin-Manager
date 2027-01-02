@@ -20,7 +20,7 @@ import { LanguageContext, copy } from "./desktop";
 import { translateText } from "./ui-copy";
 import { confirmationText } from "./confirmation-copy";
 import type { DesktopInfo, DesktopIntent } from "../../../contracts/manager.mjs";
-import { ThemeLibrary } from "./ThemeLibrary";
+import { ThemeLibrary, ThemeSourceTabs, themeGroup, themeGroupLabel, type ThemeGroup } from "./ThemeLibrary";
 import { ThemeDetailsPanel } from "./ThemeDetailsPanel";
 import { ApplicationTargets, applicationNames } from "./ApplicationTarget";
 import type { ApplicationTarget } from "./ApplicationTarget";
@@ -56,7 +56,7 @@ type Page = keyof typeof pages;
 const operationLabels: Record<OperationSnapshot["state"], string> = { queued: "已排队", running: "正在处理", awaitingConfirmation: "等待确认", succeeded: "已完成", failed: "操作未完成", cancelled: "已取消", indeterminate: "结果待核对" };
 const pendingOperation = (value: OperationSnapshot | null) => !!value && ["queued", "running", "awaitingConfirmation"].includes(value.state);
 const storageKey = "dreamskin.manager.operation";
-interface BatchDeleteItem { key: string; ref: ThemeRef; revision: string; name: string }
+interface BatchDeleteItem extends ThemeSummary { key: string }
 interface BatchSummary {
   deleted: number;
   protectedCount: number;
@@ -162,7 +162,7 @@ function App() {
   }, []);
   const [page, setPage] = useState<Page>("console"), [error, setError] = useState<UiMessage>("");
   const [settingsFilter, setSettingsFilter] = useState("");
-  const [settingsSource, setSettingsSource] = useState<"all" | "preset" | "saved">("all");
+  const [settingsSource, setSettingsSource] = useState<ThemeGroup>("all");
   const focusPage = useRef(false);
   const [nativeSection, setNativeSection] = useState("none");
 
@@ -794,7 +794,7 @@ function App() {
         if (!current) { changed = true; continue; }
         if (current.revision !== item.revision || current.name !== item.name) {
           changed = true;
-          next.set(key, { key, ref: current.ref, revision: current.revision, name: current.name });
+          next.set(key, { ...current, key });
         } else {
           next.set(key, item);
         }
@@ -809,7 +809,7 @@ function App() {
     setBatchSelected(previous => {
       const next = new Map(previous);
       if (next.has(key)) next.delete(key);
-      else next.set(key, { key, ref: theme.ref, revision: theme.revision, name: theme.name });
+      else next.set(key, { ...theme, key });
       return next;
     });
   }
@@ -818,7 +818,7 @@ function App() {
     if (batchBusy) return;
     setBatchSelected(previous => {
       const next = new Map(previous);
-      for (const theme of list) next.set(identity(theme), { key: identity(theme), ref: theme.ref, revision: theme.revision, name: theme.name });
+      for (const theme of list) next.set(identity(theme), { ...theme, key: identity(theme) });
       return next;
     });
   }
@@ -1470,7 +1470,7 @@ function App() {
   const settingsThemes = useMemo(() => {
     const q = settingsFilter.trim().toLowerCase();
     return themes.filter(theme =>
-      (settingsSource === "all" || theme.ref.source === settingsSource) &&
+      (settingsSource === "all" || themeGroup(theme) === settingsSource) &&
       (!q || theme.name.toLowerCase().includes(q) || theme.tags.some(tag => tag.toLowerCase().includes(q)))
     );
   }, [themes, settingsFilter, settingsSource]);
@@ -1646,10 +1646,10 @@ function App() {
               const presetCount = batchProposal.filter(item => item.ref.source === "preset").length;
               const savedCount = batchProposal.length - presetCount;
               const impactText = presetCount > 0 && savedCount > 0
-                ? tr("所选包含 {preset} 个内置主题与 {saved} 个我的主题：内置主题将隐藏且升级后仍保持隐藏；我的主题及其本地素材将永久删除，无法撤销。", { preset: presetCount, saved: savedCount })
+                ? tr("所选包含 {preset} 个内置主题与 {saved} 个本地主题。内置主题将隐藏且升级后仍保持隐藏。本地主题及其素材将永久删除，无法撤销。", { preset: presetCount, saved: savedCount })
                 : presetCount > 0
                   ? tr("内置主题将从主题库中隐藏，素材和参数会保留，升级后仍保持隐藏。")
-                  : tr("自定义主题及其本地素材将永久删除，无法撤销；失败时可能需要完成隔离素材清理。");
+                  : tr("所选本地主题及其素材将永久删除，无法撤销。失败时可能需要完成隔离素材清理。");
               return (
                 <ConfirmationDialog title={tr("确认批量删除")} modal onCancel={cancelBatchProposal}>
                   <p>{tr("删除所选的 {count} 个主题？", { count: batchProposal.length })}</p>
@@ -1658,7 +1658,7 @@ function App() {
                     {batchProposal.map(item => (
                       <li key={item.key}>
                         <span className="batch-confirm-name" title={item.name}>{item.name}</span>
-                        <span className="batch-confirm-badge">{tr(item.ref.source === "preset" ? "内置" : "我的")}</span>
+                        <span className="batch-confirm-badge">{tr(themeGroupLabel(item))}</span>
                       </li>
                     ))}
                   </ul>
@@ -1953,6 +1953,7 @@ function App() {
                   windowSkin={application !== "codex" && appearance.windowSkin}
                   canApply={hello.capabilities.methods.includes(application === "codex" ? "skin.apply" : `${application}.apply`)}
                   downloadUpdate={communityDownload}
+                  localThemes={themes}
                   onDelete={local => void deleteCommunity(local)}
                   onAction={(theme, action) =>
                     setCommunityRequest({
@@ -2000,19 +2001,7 @@ function App() {
                     )}
                   </div>
 
-                  <div className="source-segmented selector-source-tabs" role="group" aria-label={tr("主题来源")}>
-                    {([["all", "全部"], ["preset", "内置"], ["saved", "我的"]] as const).map(([id, label]) => (
-                      <button
-                        key={id}
-                        type="button"
-                        aria-pressed={settingsSource === id}
-                        className={`source-chip ${settingsSource === id ? "active" : ""}`}
-                        onClick={() => setSettingsSource(id)}
-                      >
-                        {tr(label)}
-                      </button>
-                    ))}
-                  </div>
+                  <ThemeSourceTabs className="selector-source-tabs" value={settingsSource} onChange={setSettingsSource} />
 
                   <div className="theme-selector-list" role="listbox" aria-label={tr("选择主题")}>
                     {settingsThemes.map(theme => {
@@ -2037,7 +2026,7 @@ function App() {
                             </span>
                           </span>
                           <span className="selector-item-badge">
-                            {theme.mediaKind === "video" ? "▶ " : ""}{theme.ref.source === "preset" ? tr("内置") : tr("我的")}
+                            {theme.mediaKind === "video" ? "▶ " : ""}{tr(themeGroupLabel(theme))}
                           </span>
                         </button>
                       );

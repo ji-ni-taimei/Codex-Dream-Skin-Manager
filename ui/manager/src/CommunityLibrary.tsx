@@ -1,6 +1,6 @@
 import { applicationNames, type ApplicationTarget } from "./ApplicationTarget";
 import { useEffect, useRef, useState } from "react";
-import type { CommunityPage, CommunityQuery, CommunityTheme, HelloResult, ThemeRef } from "../../../contracts/manager.mjs";
+import type { CommunityPage, CommunityQuery, CommunityTheme, HelloResult, ThemeRef, ThemeSummary } from "../../../contracts/manager.mjs";
 import type { ManagerClient } from "./client";
 import type { CommunityActionRequest, CommunityDownloadUpdate } from "./CommunityPanel";
 import { useMessage, useText } from "./desktop";
@@ -23,6 +23,7 @@ export function CommunityLibrary({
   platform,
   engineVersion,
   downloadUpdate,
+  localThemes,
   onAction,
   onDelete,
   application = "codex",
@@ -34,6 +35,7 @@ export function CommunityLibrary({
   busy: boolean;
   canApply: boolean;
   downloadUpdate: CommunityDownloadUpdate | null;
+  localThemes: ThemeSummary[];
   platform: HelloResult["platform"];
   engineVersion: string | null;
   application?: ApplicationTarget | undefined;
@@ -49,6 +51,21 @@ export function CommunityLibrary({
   const scroll = useRef<HTMLDivElement>(null);
   const latestDownload = useRef(downloadUpdate);
   latestDownload.current = downloadUpdate;
+
+  // Edits and batch deletions in the local library also affect cached community cards.
+  useEffect(() => {
+    setPage(previous => {
+      if (!previous) return previous;
+      const downloads = new Map(localThemes.filter(t => t.communityVersion).map(t => [t.communityVersion, t]));
+      return { ...previous, items: previous.items.map(item => {
+        if (!item.downloaded) return item;
+        const local = downloads.get(item.id);
+        return { ...item, downloaded: local
+          ? { ...item.downloaded, theme: local.ref, revision: local.revision }
+          : null };
+      }) };
+    });
+  }, [localThemes]);
 
   useEffect(() => {
     if (downloadUpdate) {
